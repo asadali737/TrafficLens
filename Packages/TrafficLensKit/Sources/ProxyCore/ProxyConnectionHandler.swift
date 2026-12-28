@@ -1,0 +1,479 @@
+import Foundation
+import NIOCore
+import NIOHTTP1
+import NIOSSL
+import FlowStore
+
+/// Context for a connection that was decrypted with a generated host
+/// certificate. The client speaks HTTP/1.1 over TLS to the proxy.
+struct MITMContext: Sendable {
+    var host: String
+    var port: Int
+    var clientApp: String
+}
+
+/// Handles one client connection: parses requests, starts exchanges or tunnels,
+/// terminates TLS for decrypted HTTPS, and switches the pipeline to a raw relay
+/// for CONNECT and WebSocket upgrades.
+final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandler, @unchecked Sendable {
+    typealias InboundIn = HTTPServerRequestPart
+    typealias OutboundOut = HTTPServerResponsePart
+
+    private let context: ProxyContext
+    private let mitm: MITMContext?
+    private var clientChannel: Channel?
+    private var exchange: RequestExchange?
+    private var tunnel: ConnectTunnel?
+
+    init(context: ProxyContext, mitm: MITMContext? = nil) {
+        self.context = context
+        self.mitm = mitm
+    }
+
+    func handlerAdded(context: ChannelHandlerContext) {
+        clientChannel = context.channel
+    }
+
+    func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+        let part = unwrapInboundIn(data)
+        switch part {
+        case .head(let head):
+            handleHead(head, context: context)
+        case .body(let buffer):
+            exchange?.receiveRequestBody(buffer)
+        case .end(let trailers):
+            exchange?.receiveRequestEnd(trailers)
+        }
+    }
+
+    func channelInactive(context: ChannelHandlerContext) {
+        exchange?.clientDisconnected()
+        tunnel?.clientDisconnected()
+        exchange = nil
+        tunnel = nil
+    }
+
+    func errorCaught(context: ChannelHandlerContext, error: Error) {
+        exchange?.fail(error: error)
+        tunnel?.fail(error)
+        context.close(promise: nil)
+    }
+
+    // MARK: - Requests
+
+    private func handleHead(_ head: HTTPRequestHead, context ctx: ChannelHandlerContext) {
+        if exchange != nil || tunnel != nil {
+            sendError(
+                status: .badRequest,
+                message: "TrafficLens does not support pipelined requests on one connection.",
+                on: ctx.channel,
+                keepAlive: false
+            )
+            return
+        }
+        if head.method == .CONNECT {
+            handleConnect(head, context: ctx)
+        } else {
+            handleRequest(head, context: ctx)
+        }
+    }
+
+    private func handleRequest(_ head: HTTPRequestHead, context ctx: ChannelHandlerContext) {
+        let channel = ctx.channel
+        let startDate = Date()
+        let target: RequestTarget
+        if let mitm {
+            let path = head.uri.hasPrefix("/") ? head.uri : "/" + head.uri
+            target = RequestTarget(
+                host: mitm.host,
+                port: mitm.port,
+                originForm: path,
+                absoluteURL: "https://\(mitm.host):\(mitm.port)\(path)",
+                scheme: "https"
+            )
+        } else {
+            do {
+                target = try HTTPUtilities.parseTarget(head: head)
+            } catch {
+                let message = (error as? ProxyError)?.errorDescription ?? error.localizedDescription
+                sendError(status: .badRequest, message: message, on: channel, keepAlive: false)
+                return
+            }
+            if target.scheme != "http" {
+                sendError(
+                    status: .badRequest,
+                    message: "TrafficLens handles plain HTTP on this path. HTTPS uses CONNECT.",
+                    on: channel,
+                    keepAlive: false
+                )
+                return
+            }
+        }
+        if HTTPUtilities.isLoopback(host: target.host) && target.port == context.port {
+            let message = ProxyError.loopDetected(host: target.host, port: target.port).errorDescription ?? "Loop detected"
+            recordRejectedRequest(head: head, target: target, startDate: startDate, message: message, channel: channel)
+            sendError(status: .badRequest, message: message, on: channel, keepAlive: false)
+            return
+        }
+
+        let headers = HTTPUtilities.headerFields(from: head.headers)
+        let request = RecordedRequest(
+            method: head.method.rawValue,
+            url: target.absoluteURL,
+            protocolVersion: HTTPUtilities.versionString(head.version),
+            headers: headers,
+            queryItems: HTTPUtilities.queryItems(from: target.originForm),
+            cookies: Cookie.requestCookies(from: headers)
+        )
+        let app: (name: String, needsResolution: Bool)
+        if let mitm {
+            app = (mitm.clientApp, false)
+        } else {
+            app = resolveClientApp(channel: channel)
+        }
+        let transport: FlowTransport = mitm == nil ? .http : .httpsDecrypted
+        var flowID: Int?
+        if context.isRecording {
+            flowID = context.store.beginFlow(
+                request: request,
+                clientApp: app.name,
+                transport: transport,
+                timing: FlowTiming(start: startDate),
+                connection: ConnectionInfo(remoteHost: target.host, remotePort: target.port)
+            )
+            if let id = flowID, app.needsResolution {
+                scheduleAppResolution(flowID: id, channel: channel)
+            }
+        }
+
+        let mapLocalOverride = context.mapLocal?.override(for: request)
+        let exchange = RequestExchange(
+            context: context,
+            flowID: flowID,
+            clientChannel: channel,
+            requestHead: head,
+            target: target,
+            startDate: startDate,
+            isUpgrade: HTTPUtilities.isUpgradeRequest(head),
+            isHeadRequest: head.method == .HEAD,
+            mapLocalOverride: mapLocalOverride,
+            handler: self
+        )
+        self.exchange = exchange
+        exchange.start()
+    }
+
+    // MARK: - CONNECT
+
+    private func handleConnect(_ head: HTTPRequestHead, context ctx: ChannelHandlerContext) {
+        let channel = ctx.channel
+        let startDate = Date()
+        guard let (host, port) = HTTPUtilities.parseAuthority(head.uri, defaultPort: 443) else {
+            sendError(status: .badRequest, message: "Invalid CONNECT target: \(head.uri)", on: channel, keepAlive: false)
+            return
+        }
+        if HTTPUtilities.isLoopback(host: host) && port == context.port {
+            let message = ProxyError.loopDetected(host: host, port: port).errorDescription ?? "Loop detected"
+            recordRejectedConnect(head: head, host: host, port: port, startDate: startDate, message: message, channel: channel)
+            sendError(status: .badRequest, message: message, on: channel, keepAlive: false)
+            return
+        }
+
+        let app = resolveClientApp(channel: channel)
+        let decide: @Sendable (String) -> Void = { [weak self] appName in
+            guard let self else { return }
+            if self.context.sslProxying.shouldDecrypt(host: host, clientApp: appName) {
+                self.handleMITMConnect(head: head, host: host, port: port, clientApp: appName, channel: channel)
+            } else {
+                self.startTunnel(head: head, host: host, port: port, clientApp: appName, startDate: startDate, channel: channel)
+            }
+        }
+
+        if app.needsResolution && context.sslProxying.configuration.hasAppRules {
+            resolveAppForConnect(channel: channel) { appName in
+                channel.eventLoop.execute {
+                    decide(appName)
+                }
+            }
+        } else {
+            decide(app.name)
+        }
+    }
+
+    private func startTunnel(head: HTTPRequestHead, host: String, port: Int, clientApp: String, startDate: Date, channel: Channel) {
+        let headers = HTTPUtilities.headerFields(from: head.headers)
+        let request = RecordedRequest(
+            method: "CONNECT",
+            url: "https://\(host):\(port)",
+            protocolVersion: HTTPUtilities.versionString(head.version),
+            headers: headers
+        )
+        var flowID: Int?
+        if context.isRecording {
+            flowID = context.store.beginFlow(
+                request: request,
+                clientApp: clientApp,
+                transport: .httpsTunnelled,
+                timing: FlowTiming(start: startDate),
+                connection: ConnectionInfo(remoteHost: host, remotePort: port)
+            )
+        }
+        let tunnel = ConnectTunnel(
+            context: context,
+            flowID: flowID,
+            clientChannel: channel,
+            host: host,
+            port: port,
+            startDate: startDate,
+            handler: self
+        )
+        self.tunnel = tunnel
+        tunnel.start()
+    }
+
+    private func handleMITMConnect(head: HTTPRequestHead, host: String, port: Int, clientApp: String, channel: Channel) {
+        let status = HTTPResponseStatus(statusCode: 200, reasonPhrase: "Connection Established")
+        let responseHead = HTTPResponseHead(version: .http1_1, status: status, headers: HTTPHeaders())
+        channel.write(HTTPServerResponsePart.head(responseHead), promise: nil)
+        channel.writeAndFlush(HTTPServerResponsePart.end(nil)).whenComplete { [weak self] _ in
+            guard let self else { return }
+            channel.eventLoop.execute {
+                self.switchToMITM(host: host, port: port, clientApp: clientApp, channel: channel)
+            }
+        }
+    }
+
+    private func switchToMITM(host: String, port: Int, clientApp: String, channel: Channel) {
+        do {
+            let sslContext = try context.serverSSLContext(for: host)
+            let sslHandler = NIOSSLServerHandler(context: sslContext)
+            let handshakeHandler = MITMClientHandshakeHandler(
+                host: host,
+                port: port,
+                clientApp: clientApp,
+                store: context.store,
+                isRecording: { [context] in context.isRecording }
+            )
+            let newHandler = ProxyConnectionHandler(
+                context: context,
+                mitm: MITMContext(host: host, port: port, clientApp: clientApp)
+            )
+            let decoder = ByteToMessageHandler(HTTPRequestDecoder(leftOverBytesStrategy: .forwardBytes))
+            var encoderConfiguration = HTTPResponseEncoder.Configuration()
+            encoderConfiguration.automaticallySetFramingHeaders = false
+            let encoder = HTTPResponseEncoder(configuration: encoderConfiguration)
+
+            let sync = channel.pipeline.syncOperations
+            _ = sync.removeHandler(name: "httpEncoder")
+            _ = sync.removeHandler(name: "httpDecoder")
+            _ = sync.removeHandler(name: "proxyHandler")
+            try sync.addHandler(sslHandler, name: "sslHandler", position: .first)
+            try sync.addHandler(handshakeHandler, name: "mitmHandshake")
+            try sync.addHandler(decoder, name: "httpDecoder")
+            try sync.addHandler(encoder, name: "httpEncoder")
+            try sync.addHandler(newHandler, name: "proxyHandler")
+        } catch {
+            recordMITMFailure(host: host, port: port, clientApp: clientApp, error: error)
+            channel.close(promise: nil)
+        }
+    }
+
+    private func recordMITMFailure(host: String, port: Int, clientApp: String, error: Error) {
+        guard context.isRecording else { return }
+        let message = "Could not decrypt HTTPS for \(host):\(port): \(error.localizedDescription)"
+        let request = RecordedRequest(
+            method: "CONNECT",
+            url: "https://\(host):\(port)",
+            protocolVersion: "HTTP/1.1",
+            headers: []
+        )
+        let connection = ConnectionInfo(remoteHost: host, remotePort: port)
+        let start = Date()
+        let id = context.store.beginFlow(
+            request: request,
+            clientApp: clientApp,
+            transport: .httpsDecrypted,
+            timing: FlowTiming(start: start),
+            connection: connection
+        )
+        context.store.failFlow(
+            id: id,
+            error: message,
+            timing: FlowTiming(start: start, end: Date()),
+            connection: connection,
+            bytesSent: 0,
+            bytesReceived: 0
+        )
+    }
+
+    // MARK: - Client app
+
+    private func resolveClientApp(channel: Channel) -> (name: String, needsResolution: Bool) {
+        guard let localPort = channel.remoteAddress?.port, localPort > 0, localPort <= 65535 else {
+            return ("Unknown", false)
+        }
+        let remotePort = context.port
+        if let info = context.resolver.cachedApp(
+            localPort: UInt16(localPort),
+            remotePort: UInt16(truncatingIfNeeded: remotePort)
+        ) {
+            return (info.name, false)
+        }
+        return ("Unknown", true)
+    }
+
+    private func resolveAppForConnect(channel: Channel, completion: @escaping @Sendable (String) -> Void) {
+        guard let localPort = channel.remoteAddress?.port, localPort > 0, localPort <= 65535 else {
+            completion("Unknown")
+            return
+        }
+        let remotePort = context.port
+        context.resolver.resolve(
+            localPort: UInt16(localPort),
+            remotePort: UInt16(truncatingIfNeeded: remotePort)
+        ) { info in
+            completion(info?.name ?? "Unknown")
+        }
+    }
+
+    private func scheduleAppResolution(flowID: Int, channel: Channel) {
+        guard let localPort = channel.remoteAddress?.port, localPort > 0, localPort <= 65535 else { return }
+        let remotePort = context.port
+        let store = context.store
+        context.resolver.resolve(
+            localPort: UInt16(localPort),
+            remotePort: UInt16(truncatingIfNeeded: remotePort)
+        ) { info in
+            guard let info else { return }
+            store.updateFlow(id: flowID) { flow in
+                flow.clientApp = info.name
+            }
+        }
+    }
+
+    // MARK: - Rejected requests
+
+    private func recordRejectedRequest(head: HTTPRequestHead, target: RequestTarget, startDate: Date, message: String, channel: Channel) {
+        guard context.isRecording else { return }
+        let headers = HTTPUtilities.headerFields(from: head.headers)
+        let request = RecordedRequest(
+            method: head.method.rawValue,
+            url: target.absoluteURL,
+            protocolVersion: HTTPUtilities.versionString(head.version),
+            headers: headers,
+            queryItems: HTTPUtilities.queryItems(from: target.originForm),
+            cookies: Cookie.requestCookies(from: headers)
+        )
+        let app = resolveClientApp(channel: channel)
+        let connection = ConnectionInfo(remoteHost: target.host, remotePort: target.port)
+        let id = context.store.beginFlow(
+            request: request,
+            clientApp: app.name,
+            transport: mitm == nil ? .http : .httpsDecrypted,
+            timing: FlowTiming(start: startDate),
+            connection: connection
+        )
+        context.store.failFlow(
+            id: id,
+            error: message,
+            timing: FlowTiming(start: startDate, end: Date()),
+            connection: connection,
+            bytesSent: 0,
+            bytesReceived: 0
+        )
+    }
+
+    private func recordRejectedConnect(head: HTTPRequestHead, host: String, port: Int, startDate: Date, message: String, channel: Channel) {
+        guard context.isRecording else { return }
+        let headers = HTTPUtilities.headerFields(from: head.headers)
+        let request = RecordedRequest(
+            method: "CONNECT",
+            url: "https://\(host):\(port)",
+            protocolVersion: HTTPUtilities.versionString(head.version),
+            headers: headers
+        )
+        let app = resolveClientApp(channel: channel)
+        let connection = ConnectionInfo(remoteHost: host, remotePort: port)
+        let id = context.store.beginFlow(
+            request: request,
+            clientApp: app.name,
+            transport: .httpsTunnelled,
+            timing: FlowTiming(start: startDate),
+            connection: connection
+        )
+        context.store.failFlow(
+            id: id,
+            error: message,
+            timing: FlowTiming(start: startDate, end: Date()),
+            connection: connection,
+            bytesSent: 0,
+            bytesReceived: 0
+        )
+    }
+
+    // MARK: - Relay switching
+
+    func exchangeFinished(_ exchange: RequestExchange) {
+        if self.exchange === exchange {
+            self.exchange = nil
+        }
+    }
+
+    func tunnelFinished(_ tunnel: ConnectTunnel) {
+        if self.tunnel === tunnel {
+            self.tunnel = nil
+        }
+    }
+
+    func beginTunnelRelay(upstream: Channel, stats: RelayStats, onClose: @escaping @Sendable () -> Void) {
+        guard let client = clientChannel else { return }
+        let clientRelay = RawRelayHandler(peer: upstream, stats: stats, isClientSide: true, onClose: onClose)
+        let upstreamRelay = RawRelayHandler(peer: client, stats: stats, isClientSide: false, onClose: onClose)
+        do {
+            let clientSync = client.pipeline.syncOperations
+            let upstreamSync = upstream.pipeline.syncOperations
+            try clientSync.addHandler(clientRelay, name: "rawRelay")
+            try upstreamSync.addHandler(upstreamRelay, name: "rawRelay")
+            _ = clientSync.removeHandler(name: "httpEncoder")
+            _ = clientSync.removeHandler(name: "httpDecoder")
+            _ = clientSync.removeHandler(name: "proxyHandler")
+        } catch {
+            client.close(promise: nil)
+            upstream.close(promise: nil)
+        }
+    }
+
+    func beginUpgradeRelay(upstream: Channel, stats: RelayStats, onClose: @escaping @Sendable () -> Void) {
+        guard let client = clientChannel else { return }
+        let clientRelay = RawRelayHandler(peer: upstream, stats: stats, isClientSide: true, onClose: onClose)
+        let upstreamRelay = RawRelayHandler(peer: client, stats: stats, isClientSide: false, onClose: onClose)
+        do {
+            let clientSync = client.pipeline.syncOperations
+            let upstreamSync = upstream.pipeline.syncOperations
+            try clientSync.addHandler(clientRelay, name: "rawRelay")
+            try upstreamSync.addHandler(upstreamRelay, name: "rawRelay")
+            _ = clientSync.removeHandler(name: "httpEncoder")
+            _ = upstreamSync.removeHandler(name: "upstreamEncoder")
+            _ = clientSync.removeHandler(name: "httpDecoder")
+            _ = upstreamSync.removeHandler(name: "upstreamDecoder")
+            _ = clientSync.removeHandler(name: "proxyHandler")
+            _ = upstreamSync.removeHandler(name: "upstreamHandler")
+        } catch {
+            client.close(promise: nil)
+            upstream.close(promise: nil)
+        }
+    }
+
+    // MARK: - Errors
+
+    private func sendError(status: HTTPResponseStatus, message: String, on channel: Channel, keepAlive: Bool) {
+        let (head, body) = HTTPUtilities.errorResponse(status: status, message: message, keepAlive: keepAlive)
+        channel.write(HTTPServerResponsePart.head(head), promise: nil)
+        channel.write(HTTPServerResponsePart.body(.byteBuffer(body)), promise: nil)
+        channel.writeAndFlush(HTTPServerResponsePart.end(nil)).whenComplete { _ in
+            if !keepAlive {
+                channel.close(promise: nil)
+            }
+        }
+    }
+}

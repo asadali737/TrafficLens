@@ -1,0 +1,34 @@
+import SwiftUI
+
+struct StatusBar: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Circle()
+                .fill(model.isProxyRunning ? Color.green : Color.red)
+                .frame(width: 8, height: 8)
+            Text(model.isProxyRunning ? "Listening on \(model.listenAddress)" : "Proxy stopped")
+            if let error = model.proxyError {
+                Text(error)
+                    .foregroundStyle(.red)
+                    .lineLimit(1)
+            }
+            if let error = model.systemProxyError {
+                Text(error)
+                    .foregroundStyle(.red)
+                    .lineLimit(1)
+            }
+            Spacer()
+            Text(model.isSystemProxyOn ? "System proxy: on" : "System proxy: off")
+            if !model.activeTools.isEmpty {
+                Text("Tools: \(model.activeTools.joined(separator: ", "))")
+            }
+            Text("\(model.visibleCount) of \(model.flowCount) flows")
+            Text(model.isRecording ? "Recording" : "Paused")
+        }
+        .font(.caption)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+    }
+}
