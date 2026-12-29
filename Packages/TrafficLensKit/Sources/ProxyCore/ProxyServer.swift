@@ -14,6 +14,9 @@ public struct ProxyConfiguration: Sendable {
     public var connectTimeout: TimeAmount
     public var bodyMemoryThreshold: Int
     public var isRecording: Bool
+    /// When false, HTTPS CONNECT requests are tunnelled without decrypting so
+    /// the root CA private key is not used until keychain access is granted.
+    public var isDecryptionEnabled: Bool
     /// Overrides the trust roots used to verify upstream TLS servers. `nil` uses
     /// the system roots. Tests pass a temporary CA here.
     public var upstreamTrustRoots: NIOSSLTrustRoots?
@@ -24,6 +27,7 @@ public struct ProxyConfiguration: Sendable {
         connectTimeout: TimeAmount = .seconds(30),
         bodyMemoryThreshold: Int = 1_048_576,
         isRecording: Bool = true,
+        isDecryptionEnabled: Bool = true,
         upstreamTrustRoots: NIOSSLTrustRoots? = nil
     ) {
         self.host = host
@@ -31,6 +35,7 @@ public struct ProxyConfiguration: Sendable {
         self.connectTimeout = connectTimeout
         self.bodyMemoryThreshold = bodyMemoryThreshold
         self.isRecording = isRecording
+        self.isDecryptionEnabled = isDecryptionEnabled
         self.upstreamTrustRoots = upstreamTrustRoots
     }
 }
@@ -45,6 +50,7 @@ final class ProxyContext: @unchecked Sendable {
     let sslProxying: SSLProxyingRulesStore
     let mapLocal: (any MapLocalProviding)?
     private let recording: OSAllocatedUnfairLock<Bool>
+    private let decryption: OSAllocatedUnfairLock<Bool>
     private let portBox = OSAllocatedUnfairLock(initialState: 0)
     private let serverContexts = OSAllocatedUnfairLock(initialState: [String: NIOSSLContext]())
     private let clientContext = OSAllocatedUnfairLock<NIOSSLContext?>(initialState: nil)
@@ -66,11 +72,17 @@ final class ProxyContext: @unchecked Sendable {
         self.sslProxying = sslProxying
         self.mapLocal = mapLocal
         self.recording = OSAllocatedUnfairLock(initialState: configuration.isRecording)
+        self.decryption = OSAllocatedUnfairLock(initialState: configuration.isDecryptionEnabled)
     }
 
     var isRecording: Bool {
         get { recording.withLock { $0 } }
         set { recording.withLock { $0 = newValue } }
+    }
+
+    var isDecryptionEnabled: Bool {
+        get { decryption.withLock { $0 } }
+        set { decryption.withLock { $0 = newValue } }
     }
 
     var port: Int {
@@ -152,6 +164,11 @@ public final class ProxyServer: @unchecked Sendable {
     public var isRecording: Bool {
         get { state.withLock { $0.context?.isRecording ?? configuration.isRecording } }
         set { state.withLock { $0.context?.isRecording = newValue } }
+    }
+
+    public var isDecryptionEnabled: Bool {
+        get { state.withLock { $0.context?.isDecryptionEnabled ?? configuration.isDecryptionEnabled } }
+        set { state.withLock { $0.context?.isDecryptionEnabled = newValue } }
     }
 
     public var port: Int? {

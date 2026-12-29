@@ -233,6 +233,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         menu.delegate = self
         menu.addItem(withTitle: "Copy URL", action: #selector(copyURL), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Copy as cURL", action: #selector(copyAsCurl), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Save Request/Response", action: #selector(saveRequestResponse), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Repeat", action: #selector(repeatFlow), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Edit and Repeat", action: #selector(editAndRepeat), keyEquivalent: "").target = self
@@ -257,7 +258,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
             sslItem.title = enabled ? "Disable SSL Proxying" : "Enable SSL Proxying"
             sslItem.isEnabled = !host.isEmpty
         }
-        for title in ["Copy URL", "Copy as cURL", "Repeat", "Edit and Repeat", "Map Local…", "Pin", "Unpin", "Delete"] {
+        for title in ["Copy URL", "Copy as cURL", "Save Request/Response", "Repeat", "Edit and Repeat", "Map Local…", "Pin", "Unpin", "Delete"] {
             menu.item(withTitle: title)?.isEnabled = !flows.isEmpty
         }
     }
@@ -289,6 +290,11 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(CurlGenerator.command(for: flow), forType: .string)
+    }
+
+    @objc private func saveRequestResponse() {
+        guard let flow = targetFlows().first else { return }
+        model?.saveAPICall(flow: flow)
     }
 
     @objc private func repeatFlow() {

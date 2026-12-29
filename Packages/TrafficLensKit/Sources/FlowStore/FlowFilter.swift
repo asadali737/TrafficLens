@@ -3,6 +3,7 @@ import Foundation
 public enum SourceSelection: Hashable, Sendable {
     case all
     case pinned
+    case savedAll
     case app(String)
     case domain(String)
 }
@@ -80,6 +81,9 @@ public struct FlowFilter: Sendable, Equatable {
             return true
         case .pinned:
             return flow.isPinned
+        case .savedAll:
+            // Saved calls are snapshots shown separately from live flows.
+            return false
         case .app(let name):
             return flow.clientApp == name
         case .domain(let host):

@@ -302,4 +302,85 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertEqual(filtered.count, 1)
         XCTAssertEqual(filtered.first?.id, 10_000)
     }
+
+    // MARK: - Saved API calls
+
+    private func makeFlow(id: Int = 1, body: BodyStorage? = nil) -> Flow {
+        Flow(
+            id: id,
+            clientApp: "Safari",
+            state: .completed,
+            transport: .httpsDecrypted,
+            request: RecordedRequest(
+                method: "POST",
+                url: "https://api.example.com/v1/orders?page=2",
+                protocolVersion: "HTTP/1.1",
+                headers: [HeaderField(name: "Content-Type", value: "application/json")],
+                body: body,
+                bodySize: body?.size ?? 0
+            ),
+            response: RecordedResponse(
+                status: 201,
+                reason: "Created",
+                protocolVersion: "HTTP/1.1",
+                headers: [HeaderField(name: "Content-Type", value: "application/json")],
+                body: .inline(Data("{\"id\":42}".utf8)),
+                bodySize: 9
+            ),
+            timing: FlowTiming(start: Date(), end: Date().addingTimeInterval(0.2)),
+            connection: ConnectionInfo(remoteHost: "api.example.com", remotePort: 443),
+            bytesSent: 120,
+            bytesReceived: 240
+        )
+    }
+
+    func testSavedAPICallRoundTripAndDelete() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SavedAPICallTests-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        let store = SavedAPICallStore(directory: directory)
+        let flow = makeFlow(body: .inline(Data("{\"name\":\"Ada\"}".utf8)))
+        let saved = try XCTUnwrap(store.save(flow: flow))
+        XCTAssertEqual(saved.name, "POST /v1/orders")
+        XCTAssertEqual(store.calls.map(\.id), [saved.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.fileURL(for: saved.id).path))
+
+        let reloaded = SavedAPICallStore(directory: directory)
+        XCTAssertEqual(reloaded.calls.count, 1)
+        let restored = try XCTUnwrap(reloaded.calls.first)
+        XCTAssertEqual(restored.id, saved.id)
+        XCTAssertEqual(restored.flow.request.url, flow.request.url)
+        XCTAssertEqual(restored.flow.request.body?.text(), "{\"name\":\"Ada\"}")
+        XCTAssertEqual(restored.flow.response?.status, 201)
+        XCTAssertEqual(restored.flow.response?.body?.text(), "{\"id\":42}")
+
+        reloaded.delete(id: saved.id)
+        XCTAssertTrue(reloaded.calls.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.fileURL(for: saved.id).path))
+        XCTAssertTrue(SavedAPICallStore(directory: directory).calls.isEmpty)
+    }
+
+    func testSavedAPICallInlinesFileBackedBodies() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SavedAPICallTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let bodyFile = directory.appendingPathComponent("body.bin")
+        try Data("large body".utf8).write(to: bodyFile)
+
+        let store = SavedAPICallStore(directory: directory.appendingPathComponent("saved", isDirectory: true))
+        let flow = makeFlow(body: .file(bodyFile, size: 10))
+        let saved = try XCTUnwrap(store.save(flow: flow))
+        try FileManager.default.removeItem(at: bodyFile)
+
+        let reloaded = SavedAPICallStore(directory: directory.appendingPathComponent("saved", isDirectory: true))
+        let restored = try XCTUnwrap(reloaded.calls.first { $0.id == saved.id })
+        XCTAssertEqual(restored.flow.request.body?.text(), "large body")
+        XCTAssertFalse(restored.flow.request.body?.isFileBacked ?? true)
+    }
 }

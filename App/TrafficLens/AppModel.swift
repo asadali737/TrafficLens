@@ -59,6 +59,7 @@ final class AppModel: ObservableObject {
     let simulatorService: SimulatorService
     let requestSender: RequestSender
     let ruleStore: RuleStore
+    let savedCallStore: SavedAPICallStore
 
     // Flow data. Kept out of @Published so live traffic does not re-render
     // every SwiftUI view; the table controller reads these directly.
@@ -88,11 +89,15 @@ final class AppModel: ObservableObject {
     @Published var sourceSelection: SourceSelection = .all {
         didSet {
             guard sourceSelection != oldValue else { return }
+            selectedSavedCallID = nil
+            selectedSavedCall = nil
             filter.source = sourceSelection
         }
     }
 
     @Published var isRecording = true
+    @Published var keychainAccessRequired = false
+    @Published var keychainMessage: String?
     @Published var isProxyRunning = false
     @Published var listenPort = 9090
     @Published var proxyError: String?
@@ -128,12 +133,23 @@ final class AppModel: ObservableObject {
     @Published var mapLocalSelectedRuleID: UUID?
     @Published var rulesWindowRequest = 0
 
+    @Published private(set) var savedCalls: [SavedAPICall] = []
+    @Published private(set) var selectedSavedCall: SavedAPICall?
+    @Published var selectedSavedCallID: UUID? {
+        didSet {
+            guard selectedSavedCallID != oldValue else { return }
+            selectedSavedCall = savedCalls.first { $0.id == selectedSavedCallID }
+        }
+    }
+    @Published var savedCallMessage: String?
+
     weak var tableController: FlowTableController?
 
     private var proxy: ProxyServer?
     private var eventTask: Task<Void, Never>?
     private var isApplyFilterScheduled = false
     private var isSelectedFlowUpdateScheduled = false
+    private var savedCallMessageTask: Task<Void, Never>?
 
     init(
         store: FlowStore = FlowStore(),
@@ -142,7 +158,8 @@ final class AppModel: ObservableObject {
         sslProxying: SSLProxyingRulesStore = SSLProxyingRulesStore(),
         systemProxy: SystemProxyController = .shared,
         simulatorService: SimulatorService = .shared,
-        ruleStore: RuleStore = RuleStore()
+        ruleStore: RuleStore = RuleStore(),
+        savedCallStore: SavedAPICallStore = SavedAPICallStore()
     ) {
         self.store = store
         self.certificateAuthority = certificateAuthority
@@ -151,6 +168,7 @@ final class AppModel: ObservableObject {
         self.systemProxy = systemProxy
         self.simulatorService = simulatorService
         self.ruleStore = ruleStore
+        self.savedCallStore = savedCallStore
         self.requestSender = RequestSender(store: store)
         self.sslProxyingConfiguration = sslProxying.configuration
         self.certificateInfo = certificateAuthority.loadExisting()
@@ -168,6 +186,7 @@ final class AppModel: ObservableObject {
             )
         }
         refreshMapLocalRules()
+        savedCalls = savedCallStore.calls
     }
 
     private var sslProxyingURL: URL {
@@ -189,7 +208,17 @@ final class AppModel: ObservableObject {
         sslProxyingConfiguration = sslProxying.configuration
         ruleStore.load()
         refreshMapLocalRules()
+        savedCallStore.load()
+        savedCalls = savedCallStore.calls
         refreshCertificateStatus()
+        let hasKeychainAccess = certificateAuthority.hasKeychainAccess()
+        keychainAccessRequired = !hasKeychainAccess
+        if hasKeychainAccess {
+            keychainMessage = nil
+        } else {
+            isRecording = false
+            keychainMessage = "Keychain access is required to record traffic. Click Start Recording to grant access."
+        }
         updateActiveTools()
         if eventTask == nil {
             eventTask = Task { [weak self] in
@@ -208,7 +237,11 @@ final class AppModel: ObservableObject {
         proxy = nil
         let server = ProxyServer(
             store: store,
-            configuration: ProxyConfiguration(port: port, isRecording: isRecording),
+            configuration: ProxyConfiguration(
+                port: port,
+                isRecording: isRecording,
+                isDecryptionEnabled: !keychainAccessRequired
+            ),
             certificateAuthority: certificateAuthority,
             sslProxying: sslProxying,
             mapLocal: ruleStore
@@ -232,6 +265,8 @@ final class AppModel: ObservableObject {
         if isSystemProxyOn {
             try? systemProxy.disableSync()
         }
+        savedCallMessageTask?.cancel()
+        savedCallMessageTask = nil
         eventTask?.cancel()
         eventTask = nil
         store.cleanupTemporaryFiles()
@@ -245,8 +280,27 @@ final class AppModel: ObservableObject {
     // MARK: - Actions
 
     func toggleRecording() {
+        if !isRecording && keychainAccessRequired {
+            startRecordingWithKeychainAccess()
+            return
+        }
         isRecording.toggle()
         proxy?.isRecording = isRecording
+    }
+
+    /// Prompts for keychain access (if needed) and starts recording once the
+    /// root CA private key can be used for signing.
+    func startRecordingWithKeychainAccess() {
+        guard certificateAuthority.requestKeychainAccess() else {
+            keychainMessage = "Keychain access was not granted. Recording is still off."
+            return
+        }
+        keychainAccessRequired = false
+        keychainMessage = nil
+        isRecording = true
+        proxy?.isRecording = true
+        proxy?.isDecryptionEnabled = true
+        refreshCertificateStatus()
     }
 
     func clearFlows() {
@@ -270,6 +324,14 @@ final class AppModel: ObservableObject {
     }
 
     func applyFilter() {
+        if sourceSelection == .savedAll {
+            visibleFlows = []
+            visibleIndex = [:]
+            visibleCount = 0
+            tableController?.apply(.reload)
+            updateSelectedFlow()
+            return
+        }
         visibleFlows = flows.filter { filter.matches($0) }
         visibleIndex = Dictionary(uniqueKeysWithValues: visibleFlows.enumerated().map { ($1.id, $0) })
         visibleCount = visibleFlows.count
@@ -392,8 +454,9 @@ final class AppModel: ObservableObject {
     // MARK: - SSL Proxying
 
     func updateSSLProxying(_ configuration: SSLProxyingConfiguration) {
-        sslProxyingConfiguration = configuration
-        sslProxying.configuration = configuration
+        let sanitized = configuration.deduplicated()
+        sslProxyingConfiguration = sanitized
+        sslProxying.configuration = sanitized
         sslProxying.save(to: sslProxyingURL)
         updateActiveTools()
     }
@@ -408,7 +471,12 @@ final class AppModel: ObservableObject {
     func enableSSLProxying(for host: String) {
         guard !isSSLProxyingEnabled(for: host) else { return }
         var configuration = sslProxyingConfiguration
-        configuration.include.append(SSLProxyingRule(pattern: host))
+        let normalized = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let index = configuration.include.firstIndex(where: { !$0.isApp && $0.normalizedPattern == normalized }) {
+            configuration.include[index].isEnabled = true
+        } else {
+            configuration.include.append(SSLProxyingRule(pattern: host))
+        }
         updateSSLProxying(configuration)
     }
 
@@ -601,28 +669,27 @@ final class AppModel: ObservableObject {
         refreshMapLocalRules()
     }
 
-    func addMapLocalRule(_ rule: MapLocalRule) {
-        ruleStore.add(rule)
-        mapLocalSelectedRuleID = rule.id
+    @discardableResult
+    func addMapLocalRule(_ rule: MapLocalRule) -> Bool {
+        let added = ruleStore.add(rule)
+        if added {
+            mapLocalSelectedRuleID = rule.id
+        }
         refreshMapLocalRules()
+        return added
     }
 
-    func updateMapLocalRule(_ rule: MapLocalRule) {
-        ruleStore.update(rule)
+    @discardableResult
+    func updateMapLocalRule(_ rule: MapLocalRule) -> Bool {
+        let updated = ruleStore.update(rule)
         refreshMapLocalRules()
+        return updated
     }
 
     func deleteMapLocalRule(id: UUID) {
         ruleStore.delete(id: id)
         if mapLocalSelectedRuleID == id {
             mapLocalSelectedRuleID = nil
-        }
-        refreshMapLocalRules()
-    }
-
-    func duplicateMapLocalRule(id: UUID) {
-        if let copy = ruleStore.duplicate(id: id) {
-            mapLocalSelectedRuleID = copy.id
         }
         refreshMapLocalRules()
     }
@@ -647,15 +714,21 @@ final class AppModel: ObservableObject {
         NSWorkspace.shared.activateFileViewerSelecting([folder])
     }
 
-    /// Creates a rule pre-filled from a flow and opens the rules window with it
-    /// selected. Used by Tools > Map Local… and the flow context menu. With no
-    /// flow selected the window opens without adding a rule.
+    /// Opens the rules window. When a flow is supplied (flow context menu),
+    /// selects an existing rule for the same request or creates one pre-filled
+    /// from the flow. Tools > Map Local… passes nil so opening the window never
+    /// recreates a rule the user deleted.
     func requestMapLocal(flowID: Int?) {
         if let flowID, let flow = flow(id: flowID) {
-            let rule = makeMapLocalRule(from: flow)
-            ruleStore.add(rule)
-            mapLocalSelectedRuleID = rule.id
-            refreshMapLocalRules()
+            let normalized = flow.request.url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if let existing = ruleStore.rules.first(where: { $0.normalizedPattern == normalized }) {
+                mapLocalSelectedRuleID = existing.id
+            } else {
+                let rule = makeMapLocalRule(from: flow)
+                ruleStore.add(rule)
+                mapLocalSelectedRuleID = rule.id
+                refreshMapLocalRules()
+            }
         }
         rulesWindowRequest += 1
     }
@@ -716,6 +789,42 @@ final class AppModel: ObservableObject {
             return ext
         }
         return "bin"
+    }
+
+    // MARK: - Saved API calls
+
+    func saveAPICall(flow: Flow) {
+        guard let saved = savedCallStore.save(flow: flow) else {
+            showSavedCallMessage("Could not save the request.")
+            return
+        }
+        savedCalls = savedCallStore.calls
+        showSavedCallMessage("Saved \(saved.name)")
+    }
+
+    private func showSavedCallMessage(_ message: String) {
+        savedCallMessage = message
+        savedCallMessageTask?.cancel()
+        savedCallMessageTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            self?.savedCallMessage = nil
+        }
+    }
+
+    func deleteSavedCall(id: UUID) {
+        savedCallStore.delete(id: id)
+        savedCalls = savedCallStore.calls
+        if selectedSavedCallID == id {
+            selectedSavedCallID = nil
+        }
+        if selectedSavedCall?.id == id {
+            selectedSavedCall = nil
+        }
+    }
+
+    func revealSavedCallInFinder(id: UUID) {
+        NSWorkspace.shared.activateFileViewerSelecting([savedCallStore.fileURL(for: id)])
     }
 
     // MARK: - Store events
@@ -851,6 +960,10 @@ final class AppModel: ObservableObject {
     }
 
     private func updateSelectedFlow() {
+        if sourceSelection == .savedAll {
+            selectedFlow = nil
+            return
+        }
         if let flow = visibleFlows.first(where: { selectedFlowIDs.contains($0.id) }) {
             selectedFlow = flow
         } else if let id = selectedFlowIDs.first, let index = flowIndex[id] {

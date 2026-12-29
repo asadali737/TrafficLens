@@ -20,12 +20,21 @@ struct StatusBar: View {
                     .lineLimit(1)
             }
             Spacer()
+            if let message = model.savedCallMessage {
+                Text(message)
+                    .foregroundStyle(.secondary)
+            }
             Text(model.isSystemProxyOn ? "System proxy: on" : "System proxy: off")
             if !model.activeTools.isEmpty {
                 Text("Tools: \(model.activeTools.joined(separator: ", "))")
             }
             Text("\(model.visibleCount) of \(model.flowCount) flows")
-            Text(model.isRecording ? "Recording" : "Paused")
+            if model.keychainAccessRequired && !model.isRecording {
+                Text("Keychain access required")
+                    .foregroundStyle(.orange)
+            } else {
+                Text(model.isRecording ? "Recording" : "Paused")
+            }
         }
         .font(.caption)
         .padding(.horizontal, 10)

@@ -182,7 +182,8 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         let app = resolveClientApp(channel: channel)
         let decide: @Sendable (String) -> Void = { [weak self] appName in
             guard let self else { return }
-            if self.context.sslProxying.shouldDecrypt(host: host, clientApp: appName) {
+            if self.context.isDecryptionEnabled,
+               self.context.sslProxying.shouldDecrypt(host: host, clientApp: appName) {
                 self.handleMITMConnect(head: head, host: host, port: port, clientApp: appName, channel: channel)
             } else {
                 self.startTunnel(head: head, host: host, port: port, clientApp: appName, startDate: startDate, channel: channel)

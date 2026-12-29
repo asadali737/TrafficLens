@@ -48,7 +48,35 @@ struct InspectorView: View {
 
     var body: some View {
         Group {
-            if let flow = model.selectedFlow {
+            if let saved = model.selectedSavedCall {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        Label("Saved \(saved.savedAt.formatted(date: .abbreviated, time: .shortened))", systemImage: "square.and.arrow.down")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Reveal in Finder") {
+                            model.revealSavedCallInFinder(id: saved.id)
+                        }
+                        .controlSize(.small)
+                        Button("Delete", role: .destructive) {
+                            model.deleteSavedCall(id: saved.id)
+                        }
+                        .controlSize(.small)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    Divider()
+                    FlowInspector(flow: saved.flow)
+                }
+            } else if model.sourceSelection == .savedAll {
+                ContentUnavailableView(
+                    "No Saved API Selected",
+                    systemImage: "square.and.arrow.down",
+                    description: Text("Select a saved API call to inspect its request and response.")
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let flow = model.selectedFlow {
                 FlowInspector(flow: flow)
             } else {
                 ContentUnavailableView(

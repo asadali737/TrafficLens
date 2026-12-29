@@ -1,8 +1,22 @@
 import SwiftUI
 import AppKit
 
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let alert = NSAlert()
+        alert.messageText = "Quit TrafficLens?"
+        alert.informativeText = "Traffic will no longer be recorded and the system proxy will be turned off."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+}
+
 @main
 struct TrafficLensApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
@@ -62,7 +76,7 @@ struct TrafficLensCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Session") {
-            Button(model.isRecording ? "Pause Recording" : "Resume Recording") {
+            Button(model.isRecording ? "Pause Recording" : (model.keychainAccessRequired ? "Start Recording" : "Resume Recording")) {
                 model.toggleRecording()
             }
             .keyboardShortcut("r", modifiers: [.command, .shift])
@@ -110,7 +124,7 @@ struct TrafficLensCommands: Commands {
             .keyboardShortcut(.return, modifiers: [.command, .option])
 
             Button("Map Local…") {
-                model.requestMapLocal(flowID: model.selectedFlow?.id)
+                model.requestMapLocal(flowID: nil)
                 openWindow(id: "rules")
             }
             .keyboardShortcut("m", modifiers: [.command, .option])

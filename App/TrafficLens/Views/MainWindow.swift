@@ -68,10 +68,12 @@ struct MainToolbar: View {
     var body: some View {
         HStack(spacing: 6) {
             ToolbarButton(
-                title: model.isRecording ? "Pause" : "Record",
+                title: model.isRecording ? "Pause" : (model.keychainAccessRequired ? "Start Recording" : "Record"),
                 systemImage: model.isRecording ? "pause.circle" : "record.circle",
-                width: 84,
-                help: model.isRecording ? "Pause recording (traffic still forwards)" : "Resume recording"
+                width: model.keychainAccessRequired && !model.isRecording ? 124 : 84,
+                help: model.isRecording
+                    ? "Pause recording (traffic still forwards)"
+                    : (model.keychainAccessRequired ? "Grant keychain access and start recording" : "Resume recording")
             ) {
                 model.toggleRecording()
             }
@@ -202,29 +204,132 @@ struct FlowListPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if model.keychainAccessRequired {
+                KeychainAccessBanner()
+                Divider()
+            }
             FilterBar()
             Divider()
-            ZStack {
-                FlowTableView(model: model)
-                if model.visibleCount == 0 {
-                    VStack(spacing: 6) {
-                        Image(systemName: "arrow.left.arrow.right.circle")
-                            .font(.system(size: 28))
-                            .foregroundStyle(.secondary)
-                        Text(model.flowCount == 0 ? "No flows yet" : "No flows match the filter")
-                            .font(.headline)
-                        Text(model.flowCount == 0
-                             ? "Send traffic through \(model.listenAddress) to see it here."
-                             : "Adjust the search or filter.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
+            if model.sourceSelection == .savedAll {
+                SavedAPICallsView()
+            } else {
+                ZStack {
+                    FlowTableView(model: model)
+                    if model.visibleCount == 0 {
+                        VStack(spacing: 6) {
+                            Image(systemName: "arrow.left.arrow.right.circle")
+                                .font(.system(size: 28))
+                                .foregroundStyle(.secondary)
+                            Text(model.flowCount == 0 ? "No flows yet" : "No flows match the filter")
+                                .font(.headline)
+                            Text(model.flowCount == 0
+                                 ? "Send traffic through \(model.listenAddress) to see it here."
+                                 : "Adjust the search or filter.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .padding(20)
+                        .allowsHitTesting(false)
                     }
-                    .padding(20)
-                    .allowsHitTesting(false)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct KeychainAccessBanner: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.trianglebadge.exclamationmark")
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Keychain access required")
+                    .font(.callout.weight(.semibold))
+                Text(model.keychainMessage ?? "Start recording to grant access to the TrafficLens root certificate key.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Spacer()
+            Button("Start Recording") {
+                model.startRecordingWithKeychainAccess()
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color.orange.opacity(0.12))
+    }
+}
+
+struct SavedAPICallsView: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        Group {
+            if model.savedCalls.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 28))
+                        .foregroundStyle(.secondary)
+                    Text("No saved API calls")
+                        .font(.headline)
+                    Text("Right-click a flow and choose Save Request/Response to keep a copy here.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Table(model.savedCalls, selection: $model.selectedSavedCallID) {
+                    TableColumn("Saved") { call in
+                        Text(Formatters.dateTime(call.savedAt))
+                            .lineLimit(1)
+                    }
+                    .width(min: 120, ideal: 150)
+                    TableColumn("Method") { call in
+                        Text(call.flow.request.method)
+                            .lineLimit(1)
+                    }
+                    .width(min: 50, ideal: 64)
+                    TableColumn("URL") { call in
+                        Text(call.flow.request.url)
+                            .lineLimit(1)
+                            .help(call.flow.request.url)
+                    }
+                    TableColumn("Status") { call in
+                        Text(Formatters.status(call.flow))
+                            .lineLimit(1)
+                    }
+                    .width(min: 44, ideal: 56)
+                    TableColumn("Client") { call in
+                        Text(call.flow.clientApp)
+                            .lineLimit(1)
+                    }
+                    .width(min: 60, ideal: 100)
+                }
+                .contextMenu(forSelectionType: UUID.self) { selection in
+                    if let id = selection.first {
+                        Button("Reveal in Finder") {
+                            model.revealSavedCallInFinder(id: id)
+                        }
+                        Button("Delete", role: .destructive) {
+                            model.deleteSavedCall(id: id)
+                        }
+                    }
+                } primaryAction: { selection in
+                    if let id = selection.first {
+                        model.selectedSavedCallID = id
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

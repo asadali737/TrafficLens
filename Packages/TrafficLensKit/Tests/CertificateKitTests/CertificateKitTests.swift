@@ -165,6 +165,14 @@ final class CertificateKitTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: pemURL, encoding: .utf8).contains("BEGIN CERTIFICATE"))
     }
 
+    func testKeychainAccessProbe() throws {
+        let authority = makeAuthority()
+        XCTAssertTrue(authority.hasKeychainAccess())
+        _ = try authority.ensureCA()
+        XCTAssertTrue(authority.hasKeychainAccess())
+        XCTAssertTrue(authority.requestKeychainAccess())
+    }
+
     func testTrustStatus() throws {
         let manager = TrustManager()
         XCTAssertEqual(manager.status(for: nil), .notCreated)

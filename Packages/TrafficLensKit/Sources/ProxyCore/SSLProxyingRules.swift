@@ -15,6 +15,11 @@ public struct SSLProxyingRule: Codable, Sendable, Hashable, Identifiable {
         self.isApp = isApp
         self.isEnabled = isEnabled
     }
+
+    /// Pattern normalized for duplicate detection: trimmed and lowercased.
+    public var normalizedPattern: String {
+        pattern.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
 }
 
 public struct SSLProxyingConfiguration: Codable, Sendable, Equatable {
@@ -30,6 +35,29 @@ public struct SSLProxyingConfiguration: Codable, Sendable, Equatable {
 
     public var hasAppRules: Bool {
         include.contains { $0.isApp && $0.isEnabled } || exclude.contains { $0.isApp && $0.isEnabled }
+    }
+
+    /// Returns a copy with duplicate patterns removed from each list. Rules are
+    /// unique per list and per kind (domain vs app), ignoring case and
+    /// surrounding whitespace. Empty patterns are kept only once so the editor
+    /// can still show a single blank row.
+    public func deduplicated() -> SSLProxyingConfiguration {
+        var copy = self
+        copy.include = Self.deduplicated(include)
+        copy.exclude = Self.deduplicated(exclude)
+        return copy
+    }
+
+    private static func deduplicated(_ rules: [SSLProxyingRule]) -> [SSLProxyingRule] {
+        var seen = Set<String>()
+        var result: [SSLProxyingRule] = []
+        for rule in rules {
+            let key = "\(rule.isApp ? "app" : "domain"):\(rule.normalizedPattern)"
+            if seen.insert(key).inserted {
+                result.append(rule)
+            }
+        }
+        return result
     }
 }
 
@@ -106,7 +134,11 @@ public final class SSLProxyingRulesStore: @unchecked Sendable {
               let configuration = try? JSONDecoder().decode(SSLProxyingConfiguration.self, from: data) else {
             return
         }
-        state.withLock { $0 = configuration }
+        let sanitized = configuration.deduplicated()
+        state.withLock { $0 = sanitized }
+        if sanitized != configuration {
+            save(to: url)
+        }
     }
 
     public func save(to url: URL) {

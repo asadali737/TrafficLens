@@ -52,7 +52,7 @@ The suite covers the flow store, certificate authority and Keychain, system prox
 
 1. Open **Certificate** from the toolbar or the **Certificate** menu.
 2. Click **Install & Trust**. macOS asks for an administrator password to add the TrafficLens root certificate to the System keychain and mark it trusted.
-3. Open **SSL Proxying** (⌥⌘P) and add the hosts you want to decrypt. Nothing is decrypted until an Include rule matches. Exclude wins over Include. `*` and `?` are wildcards; a plain domain also matches its subdomains.
+3. Open **SSL Proxying** (⌥⌘P) and add the hosts you want to decrypt. Nothing is decrypted until an Include rule matches. Exclude wins over Include. `*` and `?` are wildcards; a plain domain also matches its subdomains. Entries must be unique per list and kind (domain or app), ignoring case and surrounding whitespace; duplicates are rejected in the editor and removed when rules load.
 4. Send HTTPS traffic through the proxy. Decrypted flows show the full request and response; tunnelled flows show the CONNECT host and timing only.
 
 The root certificate is generated once and kept in the login Keychain. Host certificates are generated on demand and cached in memory.
@@ -76,10 +76,15 @@ Open **Certificate > Install Certificate on iOS > Simulators**. The window lists
 
 - **Toolbar**: fixed-height in-window bar with Record/Pause, Clear, System Proxy, SSL Proxying, Certificate, Sidebar, Layout, and Inspector buttons. Buttons keep their positions as the window resizes.
 - **Flow list**: ID, state, URL, client app, method, status, Map Local rule, start time, duration, request and response size. Rows update incrementally as traffic arrives.
-- **Sidebar**: All, Pinned, apps, and domains. Toggle it from the toolbar.
+- **Sidebar**: All Flows, Pinned, Saved API (with the saved call count), apps, and domains. Toggle it from the toolbar.
 - **Filter bar**: text search across URL, method, status, headers, and body, plus content filters (HTTP, HTTPS, JSON, Image, Other).
 - **Inspector**: sits below the flow list and can be resized by dragging its top divider. Request tabs (Header, Query, Cookies, Auth, Body, Raw, Summary) and response tabs (Header, Set-Cookie, Body, Raw). Bodies support JSON pretty/tree, XML, HTML, form, multipart, image, text, hex, search, copy, and export.
-- **Context menu**: Copy URL, Copy as cURL, Repeat, Edit and Repeat, Map Local…, Enable/Disable SSL Proxying, Pin, Delete.
+- **Context menu**: Copy URL, Copy as cURL, Save Request/Response, Repeat, Edit and Repeat, Map Local…, Enable/Disable SSL Proxying, Pin, Delete.
+- **Quit confirmation**: quitting asks for confirmation with Cancel and Quit.
+
+## Saved API calls
+
+Right-click a flow and choose **Save Request/Response** to save a snapshot of the request and response to `~/Library/Application Support/TrafficLens/Saved Requests/` (one JSON file per call, bodies inlined). Saved calls appear in the **Saved API** sidebar section with a count badge. Select **Saved API** to list the saved calls in the main flow view; select a call to inspect it in the inspector, or right-click it to reveal the file in Finder or delete it. Deleting removes the file from disk.
 
 ## Edit and Repeat
 
@@ -95,7 +100,7 @@ Select a flow and choose **Edit and Repeat…** (⌥⌘⏎) or **Repeat** from t
 
 ## Map Local
 
-Open **Tools > Map Local…** (⌥⌘M) or use **Map Local…** on a flow's context menu. On a flow, the new rule is pre-filled with the flow's URL, method, status, headers, and body.
+Open **Tools > Map Local…** (⌥⌘M) or use **Map Local…** on a flow's context menu. On a flow, the new rule is pre-filled with the flow's URL, method, status, headers, and body; if a rule for that URL and method already exists, it is selected instead of creating a duplicate. Opening the window from **Tools > Map Local…** never creates a rule, so deleted rules stay deleted. URL patterns must be unique (case-insensitive, ignoring surrounding whitespace); the editor warns and keeps the previous pattern when a duplicate is entered, and duplicates already on disk are removed when rules load.
 
 A rule has:
 
@@ -163,6 +168,6 @@ The app target (`App/TrafficLens`) contains `AppModel`, the main window, the App
 - **Port in use**: choose another port in the port error sheet. TrafficLens binds `127.0.0.1` only.
 - **HTTPS shows as tunnelled**: add the host to SSL Proxying and make sure the root certificate is trusted.
 - **Certificate not trusted**: reinstall from the Certificate window, or set **Always Trust** in Keychain Access.
-- **Keychain prompt**: the root private key lives in the login Keychain. Allow access when macOS asks.
+- **Keychain prompt**: the root private key lives in the login Keychain. On launch TrafficLens checks access without prompting; if access is not granted, recording stays off and a **Keychain access required** banner offers **Start Recording**, which asks macOS for access and then starts recording. Allow access when macOS asks.
 - **Map Local rule does not apply**: check the master switch, the rule's enabled state, the method filter, the query option, and whether the host is covered by SSL Proxying for HTTPS.
 - **No request appears**: the client may be using a cached response. Disable client caching.

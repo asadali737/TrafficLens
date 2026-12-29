@@ -69,11 +69,32 @@ public final class RuleStore: @unchecked Sendable, MapLocalProviding {
                 isDirectory: true
             )
         }
+        let deduplicated = Self.deduplicated(persisted.rules)
         state.withLock { state in
             state.isEnabled = persisted.isEnabled
             state.defaultFolder = folder
-            state.rules = persisted.rules
+            state.rules = deduplicated
         }
+        if deduplicated.count != persisted.rules.count {
+            save()
+        }
+    }
+
+    /// Keeps one rule per normalized URL pattern. When duplicates exist, the
+    /// first enabled rule wins; otherwise the first rule is kept.
+    private static func deduplicated(_ rules: [MapLocalRule]) -> [MapLocalRule] {
+        var chosen: [String: (index: Int, rule: MapLocalRule)] = [:]
+        for (index, rule) in rules.enumerated() {
+            let key = rule.normalizedPattern
+            if let existing = chosen[key] {
+                if !existing.rule.isEnabled && rule.isEnabled {
+                    chosen[key] = (existing.index, rule)
+                }
+            } else {
+                chosen[key] = (index, rule)
+            }
+        }
+        return chosen.values.sorted { $0.index < $1.index }.map(\.rule)
     }
 
     public func save() {
@@ -117,39 +138,53 @@ public final class RuleStore: @unchecked Sendable, MapLocalProviding {
         state.withLock { $0.rules.first { $0.id == id } }
     }
 
-    // MARK: - Mutations
-
-    public func add(_ rule: MapLocalRule) {
-        state.withLock { $0.rules.append(rule) }
-        save()
+    public func rule(withPattern pattern: String, excluding id: UUID? = nil) -> MapLocalRule? {
+        let normalized = pattern.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return state.withLock { state in
+            state.rules.first { $0.id != id && $0.normalizedPattern == normalized }
+        }
     }
 
-    public func update(_ rule: MapLocalRule) {
-        state.withLock { state in
-            guard let index = state.rules.firstIndex(where: { $0.id == rule.id }) else { return }
-            state.rules[index] = rule
+    public func isDuplicatePattern(_ pattern: String, excluding id: UUID? = nil) -> Bool {
+        rule(withPattern: pattern, excluding: id) != nil
+    }
+
+    // MARK: - Mutations
+
+    /// Adds a rule unless another rule already uses the same URL pattern.
+    @discardableResult
+    public func add(_ rule: MapLocalRule) -> Bool {
+        let inserted: Bool = state.withLock { state in
+            let normalized = rule.normalizedPattern
+            if state.rules.contains(where: { $0.normalizedPattern == normalized }) {
+                return false
+            }
+            state.rules.append(rule)
+            return true
         }
-        save()
+        if inserted { save() }
+        return inserted
+    }
+
+    /// Updates a rule unless the new URL pattern duplicates another rule.
+    @discardableResult
+    public func update(_ rule: MapLocalRule) -> Bool {
+        let updated: Bool = state.withLock { state in
+            guard let index = state.rules.firstIndex(where: { $0.id == rule.id }) else { return false }
+            let normalized = rule.normalizedPattern
+            if state.rules.contains(where: { $0.id != rule.id && $0.normalizedPattern == normalized }) {
+                return false
+            }
+            state.rules[index] = rule
+            return true
+        }
+        if updated { save() }
+        return updated
     }
 
     public func delete(id: UUID) {
         state.withLock { $0.rules.removeAll { $0.id == id } }
         save()
-    }
-
-    @discardableResult
-    public func duplicate(id: UUID) -> MapLocalRule? {
-        let copy: MapLocalRule? = state.withLock { state in
-            guard let original = state.rules.first(where: { $0.id == id }),
-                  let index = state.rules.firstIndex(where: { $0.id == id }) else { return nil }
-            var duplicate = original
-            duplicate.id = UUID()
-            duplicate.name = original.name.isEmpty ? "Copy" : "\(original.name) Copy"
-            state.rules.insert(duplicate, at: index + 1)
-            return duplicate
-        }
-        if copy != nil { save() }
-        return copy
     }
 
     /// Moves a rule to a new index. `to` is the final index after the move.
@@ -174,7 +209,8 @@ public final class RuleStore: @unchecked Sendable, MapLocalProviding {
     }
 
     public func replaceAll(_ rules: [MapLocalRule]) {
-        state.withLock { $0.rules = rules }
+        let deduplicated = Self.deduplicated(rules)
+        state.withLock { $0.rules = deduplicated }
         save()
     }
 

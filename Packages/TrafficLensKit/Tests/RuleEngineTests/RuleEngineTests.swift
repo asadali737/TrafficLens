@@ -346,17 +346,56 @@ final class RuleEngineTests: XCTestCase {
         )
         let first = MapLocalRule(name: "First", pattern: "https://example.com/*", body: "first")
         let second = MapLocalRule(name: "Second", pattern: "https://example.com/*", body: "second")
-        store.add(first)
-        store.add(second)
+        XCTAssertTrue(store.add(first))
+        XCTAssertFalse(store.add(second))
+        XCTAssertEqual(store.rules.map(\.name), ["First"])
 
         let request = makeRequest("https://example.com/a")
         XCTAssertEqual(store.override(for: request)?.ruleName, "First")
 
         store.setEnabled(id: first.id, isEnabled: false)
-        XCTAssertEqual(store.override(for: request)?.ruleName, "Second")
-
-        store.setEnabled(id: second.id, isEnabled: false)
         XCTAssertNil(store.override(for: request))
+    }
+
+    func testDuplicatePatternsAreRejected() throws {
+        let directory = try makeTempDirectory()
+        let store = RuleStore(
+            fileURL: directory.appendingPathComponent("rules.json"),
+            defaultFolder: directory
+        )
+        let first = MapLocalRule(name: "First", pattern: "https://example.com/api/*")
+        let duplicate = MapLocalRule(name: "Duplicate", pattern: "  HTTPS://EXAMPLE.COM/API/*  ")
+        let other = MapLocalRule(name: "Other", pattern: "https://example.com/other/*")
+        XCTAssertTrue(store.add(first))
+        XCTAssertFalse(store.add(duplicate))
+        XCTAssertTrue(store.add(other))
+        XCTAssertEqual(store.rules.map(\.name), ["First", "Other"])
+
+        var edited = other
+        edited.pattern = "https://example.com/api/*"
+        XCTAssertFalse(store.update(edited))
+        XCTAssertEqual(store.rule(id: other.id)?.pattern, "https://example.com/other/*")
+
+        edited.pattern = "https://example.com/other/*"
+        XCTAssertTrue(store.update(edited))
+    }
+
+    func testLoadDeduplicatesPersistedPatterns() throws {
+        let directory = try makeTempDirectory()
+        let fileURL = directory.appendingPathComponent("rules.json")
+        let disabled = MapLocalRule(isEnabled: false, name: "Disabled", pattern: "https://example.com/api/*")
+        let enabled = MapLocalRule(name: "Enabled", pattern: "https://example.com/api/*")
+        let persisted = RuleStore.PersistedState(
+            isEnabled: true,
+            defaultFolder: directory.path,
+            rules: [disabled, enabled]
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(persisted).write(to: fileURL)
+
+        let store = RuleStore(fileURL: fileURL, defaultFolder: directory)
+        XCTAssertEqual(store.rules.map(\.name), ["Enabled"])
     }
 
     func testMasterSwitchDisablesAll() {
@@ -418,16 +457,11 @@ final class RuleEngineTests: XCTestCase {
         store.add(b)
         store.add(c)
 
-        let copy = try XCTUnwrap(store.duplicate(id: a.id))
-        XCTAssertNotEqual(copy.id, a.id)
-        XCTAssertEqual(copy.name, "A Copy")
-        XCTAssertEqual(store.rules.map(\.name), ["A", "A Copy", "B", "C"])
-
-        store.move(from: 0, to: 3)
-        XCTAssertEqual(store.rules.map(\.name), ["A Copy", "B", "C", "A"])
+        store.move(from: 0, to: 2)
+        XCTAssertEqual(store.rules.map(\.name), ["B", "C", "A"])
 
         store.delete(id: b.id)
-        XCTAssertEqual(store.rules.map(\.name), ["A Copy", "C", "A"])
+        XCTAssertEqual(store.rules.map(\.name), ["C", "A"])
     }
 
     func testDefaultFolderIsCreated() throws {

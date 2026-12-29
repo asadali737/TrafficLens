@@ -32,6 +32,11 @@ struct SourceListView: View {
                     .badge(model.pinnedCount)
                     .tag(SourceSelection.pinned)
             }
+            Section("Saved API") {
+                Label("Saved API", systemImage: "square.and.arrow.down")
+                    .badge(model.savedCalls.count)
+                    .tag(SourceSelection.savedAll)
+            }
             Section("Apps") {
                 ForEach(model.appGroups) { group in
                     Label(group.name, systemImage: "app")

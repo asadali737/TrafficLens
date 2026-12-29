@@ -82,6 +82,11 @@ public struct MapLocalRule: Codable, Sendable, Equatable, Identifiable {
         self.delayMilliseconds = delayMilliseconds
     }
 
+    /// Pattern normalized for duplicate detection: trimmed and lowercased.
+    public var normalizedPattern: String {
+        pattern.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
     public func matches(url: String, method requestMethod: String) -> Bool {
         guard isEnabled else { return false }
         if method != "Any" && method.caseInsensitiveCompare(requestMethod) != .orderedSame {

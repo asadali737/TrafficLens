@@ -10,6 +10,7 @@ struct RulesWindow: View {
     @State private var rawMessage = ""
     @State private var rawError: String?
     @State private var jsonWarning: String?
+    @State private var duplicateWarning: String?
     @State private var loaded = false
 
     private let methods = ["Any", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
@@ -126,14 +127,6 @@ struct RulesWindow: View {
                 .help("Add rule")
 
                 Button {
-                    duplicateSelected()
-                } label: {
-                    Image(systemName: "plus.square.on.square")
-                }
-                .disabled(selectedID == nil)
-                .help("Duplicate rule")
-
-                Button {
                     deleteSelected()
                 } label: {
                     Image(systemName: "trash")
@@ -171,6 +164,9 @@ struct RulesWindow: View {
         if let rule = draft {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if let duplicateWarning {
+                        duplicateBanner(duplicateWarning)
+                    }
                     if let warning = model.mapLocalWarning(for: rule) {
                         warningBanner(warning, host: rule.host)
                     }
@@ -299,6 +295,11 @@ struct RulesWindow: View {
                     .font(.caption)
                     .foregroundStyle(.red)
             }
+            if let duplicateWarning {
+                Label(duplicateWarning, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+            }
             if let jsonWarning {
                 Label(jsonWarning, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -376,6 +377,18 @@ struct RulesWindow: View {
             .foregroundStyle(.secondary)
     }
 
+    private func duplicateBanner(_ warning: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            Text(warning)
+                .font(.caption)
+            Spacer()
+        }
+        .padding(10)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+    }
+
     private func warningBanner(_ warning: String, host: String?) -> some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
@@ -431,11 +444,17 @@ struct RulesWindow: View {
             body: rule.body
         )
         rawError = nil
+        duplicateWarning = nil
         updateJSONWarning()
     }
 
     private func commitDraft() {
         guard let draft else { return }
+        if model.ruleStore.isDuplicatePattern(draft.pattern, excluding: draft.id) {
+            duplicateWarning = "Another Map Local rule already uses this URL pattern. Patterns must be unique."
+            return
+        }
+        duplicateWarning = nil
         model.updateMapLocalRule(draft)
     }
 
@@ -601,20 +620,20 @@ struct RulesWindow: View {
     }
 
     private func addRule() {
-        let rule = MapLocalRule(name: "New Rule", pattern: "https://example.com/api/*")
-        model.addMapLocalRule(rule)
+        let base = "https://example.com/api/*"
+        var pattern = base
+        var suffix = 2
+        while model.ruleStore.isDuplicatePattern(pattern) {
+            pattern = "https://example.com/api-\(suffix)/*"
+            suffix += 1
+        }
+        let rule = MapLocalRule(name: "New Rule", pattern: pattern)
+        guard model.addMapLocalRule(rule) else {
+            duplicateWarning = "Another Map Local rule already uses this URL pattern. Patterns must be unique."
+            return
+        }
         selectedID = rule.id
         loadDraft(rule)
-    }
-
-    private func duplicateSelected() {
-        guard let id = selectedID else { return }
-        model.duplicateMapLocalRule(id: id)
-        if let newID = model.mapLocalSelectedRuleID,
-           let rule = model.mapLocalRules.first(where: { $0.id == newID }) {
-            selectedID = newID
-            loadDraft(rule)
-        }
     }
 
     private func deleteSelected() {

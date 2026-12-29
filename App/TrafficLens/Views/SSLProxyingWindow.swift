@@ -13,6 +13,7 @@ struct SSLProxyingWindow: View {
     @State private var configuration = SSLProxyingConfiguration()
     @State private var tab: RuleTab = .include
     @State private var loaded = false
+    @State private var duplicateMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -33,9 +34,16 @@ struct SSLProxyingWindow: View {
             rulesList
             Divider()
             HStack(alignment: .top) {
-                Text("Exclude wins over Include. Nothing is decrypted until an Include rule matches. Use * and ? as wildcards.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Exclude wins over Include. Nothing is decrypted until an Include rule matches. Use * and ? as wildcards.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if let duplicateMessage {
+                        Label(duplicateMessage, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
                 Spacer()
                 Button("Add Rule") {
                     addRule()
@@ -45,13 +53,24 @@ struct SSLProxyingWindow: View {
         }
         .frame(minWidth: 580, minHeight: 460)
         .onAppear {
-            configuration = model.sslProxyingConfiguration
+            configuration = model.sslProxyingConfiguration.deduplicated()
             loaded = true
         }
-        .onChange(of: configuration) { _, newValue in
-            if loaded {
-                model.updateSSLProxying(newValue)
+        .onChange(of: configuration) { oldValue, newValue in
+            guard loaded else { return }
+            let sanitized = newValue.deduplicated()
+            if sanitized != newValue {
+                configuration = sanitized
+                duplicateMessage = "Duplicate entries are not allowed. The duplicate was removed."
+                model.updateSSLProxying(sanitized)
+                return
             }
+            if oldValue != newValue && oldValue.deduplicated() == newValue {
+                // Re-entrant call from assigning the sanitized value above.
+                return
+            }
+            duplicateMessage = nil
+            model.updateSSLProxying(sanitized)
         }
     }
 
@@ -90,12 +109,18 @@ struct SSLProxyingWindow: View {
     }
 
     private func addRule() {
+        let list = tab == .include ? configuration.include : configuration.exclude
+        if list.contains(where: { $0.normalizedPattern.isEmpty }) {
+            duplicateMessage = "A blank rule already exists. Enter a domain or app name before adding another."
+            return
+        }
         let rule = SSLProxyingRule(pattern: "")
         if tab == .include {
             configuration.include.append(rule)
         } else {
             configuration.exclude.append(rule)
         }
+        duplicateMessage = nil
     }
 
     private func removeRule(_ id: UUID) {
@@ -104,5 +129,6 @@ struct SSLProxyingWindow: View {
         } else {
             configuration.exclude.removeAll { $0.id == id }
         }
+        duplicateMessage = nil
     }
 }

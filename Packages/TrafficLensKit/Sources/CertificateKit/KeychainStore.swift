@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import os
 
 // `SecKeychainOpen` is deprecated along with the rest of the file-based
 // `SecKeychain` API, but there is no non-deprecated replacement for opening a
@@ -11,6 +12,18 @@ private func secKeychainOpen(
     _ keychain: UnsafeMutablePointer<SecKeychain?>?
 ) -> OSStatus
 
+// `SecKeychainSetUserInteractionAllowed` is also deprecated, but it is the only
+// way to probe keychain access without showing the system password prompt.
+@_silgen_name("SecKeychainGetUserInteractionAllowed")
+private func secKeychainGetUserInteractionAllowed(
+    _ allowed: UnsafeMutablePointer<DarwinBoolean>
+) -> OSStatus
+
+@_silgen_name("SecKeychainSetUserInteractionAllowed")
+private func secKeychainSetUserInteractionAllowed(
+    _ allowed: DarwinBoolean
+) -> OSStatus
+
 /// Small wrapper around the Security framework for storing the root CA key and
 /// certificate. The private key is created with `SecKeyCreateRandomKey` and
 /// never leaves the keychain; signing goes through `SecKeyCreateSignature`.
@@ -20,8 +33,25 @@ public struct KeychainStore: Sendable {
 
     public static let login = KeychainStore(keychainPath: nil)
 
+    private static let interactionLock = OSAllocatedUnfairLock(initialState: ())
+
     public init(keychainPath: String? = nil) {
         self.keychainPath = keychainPath
+    }
+
+    /// Runs `body` with keychain user interaction disabled so Security framework
+    /// calls never show the login keychain password prompt. The previous
+    /// interaction setting is restored before returning.
+    public func withUserInteractionDisabled<T>(_ body: () throws -> T) rethrows -> T {
+        Self.interactionLock.lock()
+        defer { Self.interactionLock.unlock() }
+        var previous = DarwinBoolean(true)
+        let gotPrevious = secKeychainGetUserInteractionAllowed(&previous) == errSecSuccess
+        _ = secKeychainSetUserInteractionAllowed(DarwinBoolean(false))
+        defer {
+            _ = secKeychainSetUserInteractionAllowed(gotPrevious ? previous : DarwinBoolean(true))
+        }
+        return try body()
     }
 
     private func openKeychain() throws -> SecKeychain? {

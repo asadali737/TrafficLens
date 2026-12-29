@@ -36,19 +36,61 @@ public final class CertificateAuthority: @unchecked Sendable {
         state.withLock { $0.caInfo }
     }
 
-    /// Loads an existing CA from the keychain without creating one.
+    /// Loads an existing CA from the keychain without creating one. Keychain
+    /// interaction is disabled so loading at launch never shows a password
+    /// prompt.
     public func loadExisting() -> CertificateInfo? {
         if let info = currentInfo() {
             return info
         }
         do {
-            if let info = try loadFromKeychain() {
+            if let info = try keychain.withUserInteractionDisabled({ try loadFromKeychain() }) {
                 return info
             }
         } catch {
             return nil
         }
         return nil
+    }
+
+    /// Returns true when the existing root CA private key can be used without
+    /// prompting for keychain access. A missing CA is considered accessible
+    /// because creating a new key does not require an existing keychain item.
+    public func hasKeychainAccess() -> Bool {
+        keychain.withUserInteractionDisabled {
+            do {
+                guard let secKey = try keychain.loadKey(tag: Self.keyTag) else {
+                    return true
+                }
+                return Self.canSign(with: secKey)
+            } catch {
+                return false
+            }
+        }
+    }
+
+    /// Requests keychain access for the existing root CA private key, prompting
+    /// the user if macOS requires authorization. Returns false when the user
+    /// cancels or access is denied.
+    public func requestKeychainAccess() -> Bool {
+        do {
+            guard let secKey = try keychain.loadKey(tag: Self.keyTag) else {
+                return true
+            }
+            guard Self.canSign(with: secKey) else {
+                return false
+            }
+            _ = loadExisting()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func canSign(with key: SecKey) -> Bool {
+        let data = Data("trafficlens-keychain-probe".utf8)
+        var error: Unmanaged<CFError>?
+        return SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, data as CFData, &error) != nil
     }
 
     /// Returns the CA, creating it on first use.

@@ -81,6 +81,25 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         XCTAssertTrue(SSLProxyingMatcher.shouldDecrypt(host: "example.com", clientApp: "curl", configuration: wildcardInclude))
     }
 
+    func testSSLProxyingConfigurationDeduplicatesRules() {
+        let configuration = SSLProxyingConfiguration(
+            include: [
+                SSLProxyingRule(pattern: "Example.com"),
+                SSLProxyingRule(pattern: "  example.com  "),
+                SSLProxyingRule(pattern: "example.com", isApp: true),
+                SSLProxyingRule(pattern: ""),
+                SSLProxyingRule(pattern: "   ")
+            ],
+            exclude: [
+                SSLProxyingRule(pattern: "api.example.com"),
+                SSLProxyingRule(pattern: "API.EXAMPLE.COM")
+            ]
+        )
+        let sanitized = configuration.deduplicated()
+        XCTAssertEqual(sanitized.include.map(\.pattern), ["Example.com", "example.com", ""])
+        XCTAssertEqual(sanitized.exclude.map(\.pattern), ["api.example.com"])
+    }
+
     // MARK: - HTTPS integration
 
     private func makeServer(
@@ -101,11 +120,16 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         store: FlowStore,
         serverAuthority: CertificateAuthority,
         mitmAuthority: CertificateAuthority,
-        sslProxying: SSLProxyingRulesStore
+        sslProxying: SSLProxyingRulesStore,
+        isDecryptionEnabled: Bool = true
     ) async throws -> ProxyServer {
         let serverCAInfo = try serverAuthority.ensureCA()
         let trustRoot = try NIOSSLCertificate(bytes: [UInt8](serverCAInfo.derBytes), format: .der)
-        let configuration = ProxyConfiguration(port: 0, upstreamTrustRoots: .certificates([trustRoot]))
+        let configuration = ProxyConfiguration(
+            port: 0,
+            isDecryptionEnabled: isDecryptionEnabled,
+            upstreamTrustRoots: .certificates([trustRoot])
+        )
         let proxy = ProxyServer(
             store: store,
             configuration: configuration,
@@ -161,6 +185,41 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         XCTAssertNotNil(flow.connection.tlsVersion)
         XCTAssertTrue(flow.connection.certificateSubject?.contains("localhost") ?? false)
         XCTAssertNotNil(flow.connection.certificateExpiry)
+    }
+
+    func testHTTPSDecryptionDisabledTunnels() async throws {
+        let serverAuthority = try makeAuthority()
+        let mitmAuthority = try makeAuthority()
+        let server = try await makeServer(serverAuthority: serverAuthority) { _ in
+            TestResponse(status: .ok, body: Data("tunnelled".utf8))
+        }
+        let serverCAInfo = try serverAuthority.ensureCA()
+        let serverPEM = try writePEM(serverCAInfo.pem)
+
+        let store = FlowStore()
+        let sslProxying = SSLProxyingRulesStore(
+            configuration: SSLProxyingConfiguration(include: [SSLProxyingRule(pattern: "localhost")])
+        )
+        let proxy = try await makeProxy(
+            store: store,
+            serverAuthority: serverAuthority,
+            mitmAuthority: mitmAuthority,
+            sslProxying: sslProxying,
+            isDecryptionEnabled: false
+        )
+        let proxyPort = try XCTUnwrap(proxy.port)
+
+        let result = try runCurl(
+            proxyPort: proxyPort,
+            url: "https://localhost:\(server.port)/hello",
+            cacertPath: serverPEM
+        )
+        XCTAssertEqual(result.status, 0, "curl failed: \(result.error)")
+        XCTAssertTrue(result.output.contains("tunnelled"), "Unexpected output: \(result.output)")
+
+        let flow = try await waitForCompletedFlow(store: store)
+        XCTAssertEqual(flow.transport, .httpsTunnelled)
+        XCTAssertEqual(flow.request.method, "CONNECT")
     }
 
     func testHTTPSUnmatchedHostTunnels() async throws {
