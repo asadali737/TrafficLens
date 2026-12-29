@@ -76,13 +76,13 @@ final class AppModel: ObservableObject {
     @Published private(set) var domainGroups: [SourceGroup] = []
     @Published private(set) var selectedFlow: Flow?
     @Published var selectedFlowIDs: Set<Int> = [] {
-        didSet { updateSelectedFlow() }
+        didSet { scheduleSelectedFlowUpdate() }
     }
 
     @Published var filter = FlowFilter() {
         didSet {
             guard filter != oldValue else { return }
-            applyFilter()
+            scheduleApplyFilter()
         }
     }
     @Published var sourceSelection: SourceSelection = .all {
@@ -132,6 +132,8 @@ final class AppModel: ObservableObject {
 
     private var proxy: ProxyServer?
     private var eventTask: Task<Void, Never>?
+    private var isApplyFilterScheduled = false
+    private var isSelectedFlowUpdateScheduled = false
 
     init(
         store: FlowStore = FlowStore(),
@@ -273,6 +275,30 @@ final class AppModel: ObservableObject {
         visibleCount = visibleFlows.count
         tableController?.apply(.reload)
         updateSelectedFlow()
+    }
+
+    // Filter and selection changes can originate inside SwiftUI view updates
+    // (binding setters, pickers, table selection callbacks). Coalesce the
+    // derived-state updates and run them on the next run loop turn so their
+    // @Published mutations happen outside the view update pass.
+    private func scheduleApplyFilter() {
+        guard !isApplyFilterScheduled else { return }
+        isApplyFilterScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isApplyFilterScheduled = false
+            self.applyFilter()
+        }
+    }
+
+    private func scheduleSelectedFlowUpdate() {
+        guard !isSelectedFlowUpdateScheduled else { return }
+        isSelectedFlowUpdateScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.isSelectedFlowUpdateScheduled = false
+            self.updateSelectedFlow()
+        }
     }
 
     // MARK: - Certificates
@@ -697,7 +723,7 @@ final class AppModel: ObservableObject {
     private func handle(_ event: FlowStore.Event) {
         switch event {
         case .upsert(let flow):
-            let isNew = flowIndex[flow.id] == nil
+            let _ /*isNew*/ = flowIndex[flow.id] == nil
             if let index = flowIndex[flow.id] {
                 let old = flows[index]
                 flows[index] = flow

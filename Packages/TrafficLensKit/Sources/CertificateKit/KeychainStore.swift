@@ -1,6 +1,16 @@
 import Foundation
 import Security
 
+// `SecKeychainOpen` is deprecated along with the rest of the file-based
+// `SecKeychain` API, but there is no non-deprecated replacement for opening a
+// custom keychain file. Bind the symbol directly so the legacy path keeps
+// working without a deprecation warning.
+@_silgen_name("SecKeychainOpen")
+private func secKeychainOpen(
+    _ path: UnsafePointer<CChar>,
+    _ keychain: UnsafeMutablePointer<SecKeychain?>?
+) -> OSStatus
+
 /// Small wrapper around the Security framework for storing the root CA key and
 /// certificate. The private key is created with `SecKeyCreateRandomKey` and
 /// never leaves the keychain; signing goes through `SecKeyCreateSignature`.
@@ -17,7 +27,7 @@ public struct KeychainStore: Sendable {
     private func openKeychain() throws -> SecKeychain? {
         guard let keychainPath else { return nil }
         var keychain: SecKeychain?
-        let status = SecKeychainOpen(keychainPath, &keychain)
+        let status = keychainPath.withCString { secKeychainOpen($0, &keychain) }
         guard status == errSecSuccess, let keychain else {
             throw CertificateKitError.keychain(status, "Could not open keychain at \(keychainPath)")
         }
@@ -64,7 +74,7 @@ public struct KeychainStore: Sendable {
         guard status == errSecSuccess, let item else {
             throw CertificateKitError.keychain(status, "Could not read the private key")
         }
-        return item as! SecKey
+        return (item as! SecKey)
     }
 
     public func deleteKey(tag: String) throws {
@@ -121,7 +131,7 @@ public struct KeychainStore: Sendable {
         guard status == errSecSuccess, let item else {
             throw CertificateKitError.keychain(status, "Could not read the certificate")
         }
-        return item as! SecCertificate
+        return (item as! SecCertificate)
     }
 
     public func deleteCertificate(label: String) throws {

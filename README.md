@@ -74,10 +74,11 @@ Open **Certificate > Install Certificate on iOS > Simulators**. The window lists
 
 ## Main window
 
+- **Toolbar**: fixed-height in-window bar with Record/Pause, Clear, System Proxy, SSL Proxying, Certificate, Sidebar, Layout, and Inspector buttons. Buttons keep their positions as the window resizes.
 - **Flow list**: ID, state, URL, client app, method, status, Map Local rule, start time, duration, request and response size. Rows update incrementally as traffic arrives.
-- **Sidebar**: All, Pinned, apps, and domains.
+- **Sidebar**: All, Pinned, apps, and domains. Toggle it from the toolbar.
 - **Filter bar**: text search across URL, method, status, headers, and body, plus content filters (HTTP, HTTPS, JSON, Image, Other).
-- **Inspector**: request tabs (Header, Query, Cookies, Auth, Body, Raw, Summary) and response tabs (Header, Set-Cookie, Body, Raw). Bodies support JSON pretty/tree, XML, HTML, form, multipart, image, text, hex, search, copy, and export.
+- **Inspector**: sits below the flow list and can be resized by dragging its top divider. Request tabs (Header, Query, Cookies, Auth, Body, Raw, Summary) and response tabs (Header, Set-Cookie, Body, Raw). Bodies support JSON pretty/tree, XML, HTML, form, multipart, image, text, hex, search, copy, and export.
 - **Context menu**: Copy URL, Copy as cURL, Repeat, Edit and Repeat, Map Local…, Enable/Disable SSL Proxying, Pin, Delete.
 
 ## Edit and Repeat

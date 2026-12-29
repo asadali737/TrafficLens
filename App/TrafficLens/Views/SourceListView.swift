@@ -7,7 +7,16 @@ struct SourceListView: View {
     private var selectionBinding: Binding<SourceSelection?> {
         Binding(
             get: { model.sourceSelection },
-            set: { model.sourceSelection = $0 ?? .all }
+            set: { newValue in
+                let selection = newValue ?? .all
+                guard model.sourceSelection != selection else { return }
+                // The List calls this setter while SwiftUI is updating views.
+                // Defer the model mutation so its @Published updates happen
+                // outside the view update pass.
+                DispatchQueue.main.async {
+                    model.sourceSelection = selection
+                }
+            }
         )
     }
 

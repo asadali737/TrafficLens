@@ -84,9 +84,9 @@ struct FlowInspector: View {
             } else {
                 VSplitView {
                     RequestPane(flow: flow, tab: $requestTab)
-                        .frame(minHeight: 160, maxHeight: .infinity)
+                        .frame(minHeight: 80, maxHeight: .infinity)
                     ResponsePane(flow: flow, tab: $responseTab)
-                        .frame(minHeight: 160, maxHeight: .infinity)
+                        .frame(minHeight: 80, maxHeight: .infinity)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

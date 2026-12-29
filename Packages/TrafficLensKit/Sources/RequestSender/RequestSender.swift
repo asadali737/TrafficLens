@@ -64,7 +64,7 @@ public final class RequestSender: @unchecked Sendable {
     }
 
     deinit {
-        try? group.shutdownGracefully(queue: .global()) { _ in }
+        group.shutdownGracefully(queue: .global()) { _ in }
         threadPool.shutdownGracefully { _ in }
     }
 
