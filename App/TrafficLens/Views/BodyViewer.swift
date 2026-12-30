@@ -27,7 +27,8 @@ struct BodyViewer: View {
                     searchToken: $searchToken,
                     availableModes: availableModes,
                     decoded: decoded,
-                    format: format
+                    format: format,
+                    textDisplayLimit: textDisplayLimit
                 )
                 Divider()
                 BodyViewerContent(
@@ -42,8 +43,9 @@ struct BodyViewer: View {
                 )
             }
             .onChange(of: format) { _, newFormat in
-                if !modes(for: newFormat).contains(mode) {
-                    mode = .pretty
+                let available = modes(for: newFormat)
+                if !available.contains(mode) {
+                    mode = available.first ?? .hex
                 }
             }
         } else {
@@ -61,7 +63,7 @@ struct BodyViewer: View {
         case .json:
             return [.pretty, .tree, .hex]
         case .image:
-            return [.pretty, .hex]
+            return [.image, .hex]
         case .xml, .html, .form, .multipart, .text:
             return [.pretty, .hex]
         case .binary:

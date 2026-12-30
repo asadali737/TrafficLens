@@ -1,7 +1,4 @@
-import SwiftUI
-import AppKit
-import FlowStore
-import ProxyCore
+import Foundation
 
 // MARK: - Pretty printers
 

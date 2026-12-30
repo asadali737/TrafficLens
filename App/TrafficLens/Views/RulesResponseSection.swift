@@ -50,11 +50,6 @@ struct RulesResponseSection: View {
                     .font(.caption)
                     .foregroundStyle(.red)
             }
-            if let duplicateWarning = editor.duplicateWarning {
-                Label(duplicateWarning, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
             if let jsonWarning = editor.jsonWarning {
                 Label(jsonWarning, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)

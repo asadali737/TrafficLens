@@ -65,16 +65,10 @@ struct BodyViewerContent: View {
     }
 
     private var prettyJSON: String {
-        if decoded.count > textDisplayLimit {
-            return BodyText.display(decoded)
-        }
-        return JSONPrettyPrinter.pretty(decoded) ?? BodyText.display(decoded)
+        format.prettyText(decoded, limit: textDisplayLimit)
     }
 
     private var prettyXML: String {
-        if decoded.count > textDisplayLimit {
-            return BodyText.display(decoded)
-        }
-        return XMLPrettyPrinter.pretty(decoded) ?? BodyText.display(decoded)
+        format.prettyText(decoded, limit: textDisplayLimit)
     }
 }

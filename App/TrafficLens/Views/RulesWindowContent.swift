@@ -23,7 +23,6 @@ struct RulesWindowContent: View {
             guard let newValue, model.mapLocalRules.contains(where: { $0.id == newValue }) else { return }
             if editor.selectedID != newValue {
                 editor.selectedID = newValue
-                editor.selectionChanged(to: newValue)
             }
         }
         .onChange(of: editor.selectedID) { _, newValue in

@@ -1,7 +1,4 @@
 import SwiftUI
-import AppKit
-import FlowStore
-import ProxyCore
 
 struct JSONTreeView: View {
     let data: Data

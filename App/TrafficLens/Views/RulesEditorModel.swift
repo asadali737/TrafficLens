@@ -14,10 +14,14 @@ final class RulesEditorModel {
     var jsonWarning: String?
     var duplicateWarning: String?
 
-    let methods = ["Any", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+    static let methods = ["Any", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
+
+    /// Cached description of the selected local file, refreshed when the path changes.
+    private(set) var fileInfoText: String?
 
     private let model: AppModel
     private var loaded = false
+    private var saveTask: Task<Void, Never>?
 
     init(model: AppModel) {
         self.model = model
@@ -27,32 +31,32 @@ final class RulesEditorModel {
 
     var draftName: String {
         get { draft?.name ?? "" }
-        set { draft?.name = newValue; commitDraft() }
+        set { draft?.name = newValue; scheduleCommit() }
     }
 
     var draftPattern: String {
         get { draft?.pattern ?? "" }
-        set { draft?.pattern = newValue; commitDraft() }
+        set { draft?.pattern = newValue; scheduleCommit() }
     }
 
     var draftPatternKind: MapLocalPatternKind {
         get { draft?.patternKind ?? .wildcard }
-        set { draft?.patternKind = newValue; commitDraft() }
+        set { draft?.patternKind = newValue; scheduleCommit() }
     }
 
     var draftIncludeQuery: Bool {
         get { draft?.includeQuery ?? true }
-        set { draft?.includeQuery = newValue; commitDraft() }
+        set { draft?.includeQuery = newValue; scheduleCommit() }
     }
 
     var draftMethod: String {
         get { draft?.method ?? "Any" }
-        set { draft?.method = newValue; commitDraft() }
+        set { draft?.method = newValue; scheduleCommit() }
     }
 
     var draftDelayMilliseconds: Int {
         get { draft?.delayMilliseconds ?? 0 }
-        set { draft?.delayMilliseconds = max(0, newValue); commitDraft() }
+        set { draft?.delayMilliseconds = max(0, newValue); scheduleCommit() }
     }
 
     var draftSource: MapLocalSource {
@@ -74,6 +78,7 @@ final class RulesEditorModel {
     }
 
     func select(_ rule: MapLocalRule) {
+        flushPendingCommit()
         selectedID = rule.id
         loadDraft(rule)
     }
@@ -89,6 +94,7 @@ final class RulesEditorModel {
             return
         }
         if draft?.id != newValue {
+            flushPendingCommit()
             loadDraft(rule)
         }
     }
@@ -106,6 +112,7 @@ final class RulesEditorModel {
         rawError = nil
         duplicateWarning = nil
         updateJSONWarning()
+        refreshFileInfo()
     }
 
     func commitDraft() {
@@ -116,6 +123,24 @@ final class RulesEditorModel {
         }
         duplicateWarning = nil
         model.updateMapLocalRule(draft)
+    }
+
+    /// Coalesces rapid edits so typing does not rewrite the rules file per keystroke.
+    private func scheduleCommit() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            self?.commitDraft()
+        }
+    }
+
+    /// Persists a pending debounced edit immediately, e.g. when the window closes.
+    func flushPendingCommit() {
+        guard saveTask != nil else { return }
+        saveTask?.cancel()
+        saveTask = nil
+        commitDraft()
     }
 
     func parseRawMessage() {
@@ -154,6 +179,7 @@ final class RulesEditorModel {
                 model.updateMapLocalRule(current)
             }
             updateJSONWarning()
+            refreshFileInfo()
         } catch {
             rawError = (error as? MapLocalMessageError)?.errorDescription ?? error.localizedDescription
         }
@@ -197,6 +223,7 @@ final class RulesEditorModel {
         rawError = nil
         model.updateMapLocalRule(current)
         updateJSONWarning()
+        refreshFileInfo()
     }
 
     // MARK: - File pickers
@@ -221,6 +248,7 @@ final class RulesEditorModel {
         rawError = nil
         model.updateMapLocalRule(current)
         updateJSONWarning()
+        refreshFileInfo()
     }
 
     func selectDirectory() {
@@ -279,6 +307,15 @@ final class RulesEditorModel {
         }
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
         return "File exists · \(ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file))"
+    }
+
+    /// Resolves the file description once per path change instead of on every render.
+    private func refreshFileInfo() {
+        guard let path = draft?.filePath, !path.isEmpty else {
+            fileInfoText = nil
+            return
+        }
+        fileInfoText = fileInfo(path)
     }
 
     // MARK: - Rule list actions

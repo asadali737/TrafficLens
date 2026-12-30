@@ -1,7 +1,4 @@
-import SwiftUI
-import AppKit
-import FlowStore
-import ProxyCore
+import Foundation
 
 enum XMLPrettyPrinter {
     static func pretty(_ data: Data) -> String? {

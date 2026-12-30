@@ -26,8 +26,8 @@ struct RulesSourceControls: View {
                     editor.selectLocalFile()
                 }
             }
-            if let path = editor.draft?.filePath, !path.isEmpty {
-                Text(editor.fileInfo(path))
+            if let info = editor.fileInfoText {
+                Text(info)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

@@ -5,8 +5,6 @@ import RequestSender
 struct EditRepeatRequestEditor: View {
     @Bindable var editor: EditRepeatEditor
     @Binding var tab: EditorTab
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

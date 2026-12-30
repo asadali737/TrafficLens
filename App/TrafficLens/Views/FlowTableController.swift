@@ -150,7 +150,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
             if !pendingChanges.isEmpty {
                 let changes = pendingChanges
                 pendingChanges.removeAll()
-                Task { @MainActor [weak self] in
+                DispatchQueue.main.async { [weak self] in
                     for pending in changes {
                         self?.apply(pending)
                     }

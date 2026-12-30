@@ -1,7 +1,4 @@
 import SwiftUI
-import AppKit
-import FlowStore
-import ProxyCore
 
 struct MultipartView: View {
     let data: Data
@@ -16,6 +13,8 @@ struct MultipartView: View {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(parts) { part in
                         VStack(alignment: .leading, spacing: 4) {
+                            // Identical duplicate headers are legal, so index identity
+                            // is correct for this immutable snapshot.
                             ForEach(Array(part.headers.enumerated()), id: \.offset) { _, header in
                                 Text("\(header.name): \(header.value)")
                                     .font(.system(.caption, design: .monospaced))

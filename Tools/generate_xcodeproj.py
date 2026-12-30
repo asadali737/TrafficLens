@@ -12,118 +12,30 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJECT_DIR = os.path.join(ROOT, "TrafficLens.xcodeproj")
 PBXPROJ = os.path.join(PROJECT_DIR, "project.pbxproj")
 
-APP_SOURCES = [
-    "TrafficLensApp.swift",
-    "AppModel.swift",
-    "Support/Formatters.swift",
-    "Support/CurlGenerator.swift",
-    "Support/RawMessage.swift",
-    "Views/MainWindow.swift",
-    "Views/FlowTableView.swift",
-    "Views/FlowTableController.swift",
-    "Views/SourceListView.swift",
-    "Views/FilterBar.swift",
-    "Views/InspectorView.swift",
-    "Views/BodyViewer.swift",
-    "Views/TextViewRepresentable.swift",
-    "Views/StatusBar.swift",
-    "Views/PortErrorSheet.swift",
-    "Views/InspectorWindow.swift",
-    "Views/CertificateWindow.swift",
-    "Views/SSLProxyingWindow.swift",
-    "Views/SimulatorWindow.swift",
-    "Views/EditRepeatWindow.swift",
-    "Views/RulesWindow.swift",
-    "CertificateExportFormat.swift",
-    "InspectorLayout.swift",
-    "SourceGroup.swift",
-    "FlowTableChange.swift",
-    "AppDelegate.swift",
-    "TrafficLensCommands.swift",
-    "Views/BodyFormat.swift",
-    "Views/BodyMode.swift",
-    "Views/JSONPrettyPrinter.swift",
-    "Views/XMLPrettyPrinter.swift",
-    "Views/HexDump.swift",
-    "Views/JSONNode.swift",
-    "Views/JSONTreeView.swift",
-    "Views/FormDataView.swift",
-    "Views/MultipartPart.swift",
-    "Views/MultipartParser.swift",
-    "Views/MultipartView.swift",
-    "Views/CertificateTab.swift",
-    "Views/EditableHeader.swift",
-    "Views/EditableQueryItem.swift",
-    "Views/EditorTab.swift",
-    "Views/EditRepeatEditor.swift",
-    "Views/RequestTab.swift",
-    "Views/ResponseTab.swift",
-    "Views/FlowInspector.swift",
-    "Views/FlowHeaderView.swift",
-    "Views/RequestPane.swift",
-    "Views/ResponsePane.swift",
-    "Views/TabBar.swift",
-    "Views/HeaderListView.swift",
-    "Views/QueryListView.swift",
-    "Views/CookieListView.swift",
-    "Views/AuthView.swift",
-    "Views/SummaryView.swift",
-    "Views/MainToolbar.swift",
-    "Views/ToolbarButton.swift",
-    "Views/InspectorDivider.swift",
-    "Views/FlowListPane.swift",
-    "Views/KeychainAccessBanner.swift",
-    "Views/SavedAPICallsView.swift",
-    "Views/RuleTab.swift",
-    "Views/CertificateHeaderView.swift",
-    "Views/CertificateStatusBadge.swift",
-    "Views/CertificateInfoRow.swift",
-    "Views/CertificateAutomaticTab.swift",
-    "Views/CertificateManualTab.swift",
-    "Views/CertificateStepRow.swift",
-    "Views/CertificateFooterView.swift",
-    "Views/SimulatorStepHeader.swift",
-    "Views/SimulatorTrustStep.swift",
-    "Views/SimulatorDeviceRow.swift",
-    "Views/SimulatorPrepareStep.swift",
-    "Views/SimulatorRebootStep.swift",
-    "Views/SimulatorManualFallback.swift",
-    "Views/SimulatorFooterView.swift",
-    "Views/SavedCallInspector.swift",
-    "Views/RulesEditorModel.swift",
-    "Views/RulesHeaderView.swift",
-    "Views/RulesListView.swift",
-    "Views/RulesListRow.swift",
-    "Views/RulesEditorPane.swift",
-    "Views/RulesWarningBanner.swift",
-    "Views/RulesSSLWarningBanner.swift",
-    "Views/RulesNameSection.swift",
-    "Views/RulesMatchSection.swift",
-    "Views/RulesDelaySection.swift",
-    "Views/RulesFooterView.swift",
-    "Views/RulesResponseSection.swift",
-    "Views/RulesSourceControls.swift",
-    "Views/EditRepeatRequestEditor.swift",
-    "Views/EditRepeatFooter.swift",
-    "Views/EditRepeatParamsEditor.swift",
-    "Views/EditRepeatQuerySection.swift",
-    "Views/EditRepeatHeadersSection.swift",
-    "Views/EditRepeatBodySection.swift",
-    "Views/EditRepeatResponsePane.swift",
-    "Views/EditRepeatResponseContent.swift",
-    "Views/BodyViewerToolbar.swift",
-    "Views/BodyText.swift",
-    "Views/BodyViewerContent.swift",
-    "Views/BodyImageView.swift",
-    "Views/InspectorRow.swift",
-    "Views/InspectorSection.swift",
-    "Views/RulesWindowContent.swift",
-]
+APP_DIR = os.path.join(ROOT, "App", "TrafficLens")
+
+
+def discover_sources() -> list[str]:
+    """Every Swift file in the app target, grouped root → Support → Views."""
+    sources = []
+    for name in sorted(os.listdir(APP_DIR)):
+        if name.endswith(".swift"):
+            sources.append(name)
+    for folder in ("Support", "Views"):
+        directory = os.path.join(APP_DIR, folder)
+        if not os.path.isdir(directory):
+            continue
+        for name in sorted(os.listdir(directory)):
+            if name.endswith(".swift"):
+                sources.append(f"{folder}/{name}")
+    return sources
+
+
+APP_SOURCES = discover_sources()
 
 RESOURCES = ["Assets.xcassets"]
 OTHER_FILES = ["Info.plist", "TrafficLens.entitlements"]
 
-_counter = 0
 
 
 def uid(key: str) -> str:

@@ -5,7 +5,7 @@ struct MainWindow: View {
     @Environment(\.openWindow) private var openWindow
     @State private var inspectorHeight: CGFloat = 260
     @State private var dragStartHeight: CGFloat?
-    @State private var availableHeight: CGFloat = 0
+    @State private var availableHeight: CGFloat = 600
 
     private var maxInspectorHeight: CGFloat {
         max(180, availableHeight - 205)

@@ -1,7 +1,5 @@
-import SwiftUI
-import AppKit
+import Foundation
 import FlowStore
-import ProxyCore
 
 // MARK: - Multipart
 

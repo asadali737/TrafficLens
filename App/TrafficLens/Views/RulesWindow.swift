@@ -20,5 +20,8 @@ struct RulesWindow: View {
             }
             editor?.loadInitialSelection()
         }
+        .onDisappear {
+            editor?.flushPendingCommit()
+        }
     }
 }

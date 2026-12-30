@@ -17,19 +17,22 @@ struct FlowListPane: View {
                 ZStack {
                     FlowTableView(model: model)
                     if model.visibleCount == 0 {
-                        if model.flowCount == 0 {
-                            ContentUnavailableView(
-                                "No Flows Yet",
-                                systemImage: "arrow.left.arrow.right.circle",
-                                description: Text("Send traffic through \(model.listenAddress) to see it here.")
-                            )
-                        } else {
-                            ContentUnavailableView(
-                                "No Flows Match the Filter",
-                                systemImage: "line.3.horizontal.decrease.circle",
-                                description: Text("Adjust the search or filter.")
-                            )
+                        Group {
+                            if model.flowCount == 0 {
+                                ContentUnavailableView(
+                                    "No Flows Yet",
+                                    systemImage: "arrow.left.arrow.right.circle",
+                                    description: Text("Send traffic through \(model.listenAddress) to see it here.")
+                                )
+                            } else {
+                                ContentUnavailableView(
+                                    "No Flows Match the Filter",
+                                    systemImage: "line.3.horizontal.decrease.circle",
+                                    description: Text("Adjust the search or filter.")
+                                )
+                            }
                         }
+                        .allowsHitTesting(false)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -49,15 +49,20 @@ struct SSLProxyingWindow: View {
             configuration = model.sslProxyingConfiguration.deduplicated()
             loaded = true
         }
-        .onChange(of: configuration) { _, newValue in
+        .onChange(of: configuration) { oldValue, newValue in
             guard loaded else { return }
             let sanitized = newValue.deduplicated()
             if sanitized != newValue {
-                duplicateMessage = "Duplicate entries are not allowed. The duplicate was removed."
                 configuration = sanitized
-            } else {
-                duplicateMessage = nil
+                duplicateMessage = "Duplicate entries are not allowed. The duplicate was removed."
+                model.updateSSLProxying(sanitized)
+                return
             }
+            if oldValue != newValue && oldValue.deduplicated() == newValue {
+                // Re-entrant call from assigning the sanitized value above.
+                return
+            }
+            duplicateMessage = nil
             model.updateSSLProxying(sanitized)
         }
     }

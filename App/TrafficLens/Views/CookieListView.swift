@@ -10,6 +10,8 @@ struct CookieListView: View {
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
+                    // Cookies have no unique identifier and may repeat a name across
+                    // paths, so index identity is correct for this immutable snapshot.
                     ForEach(Array(cookies.enumerated()), id: \.offset) { _, cookie in
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(alignment: .top, spacing: 8) {

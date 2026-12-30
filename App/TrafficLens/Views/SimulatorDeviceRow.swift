@@ -3,7 +3,7 @@ import SimulatorKit
 
 struct SimulatorDeviceRow: View {
     let device: SimulatorDevice
-    let result: String?
+    let result: SimulatorResult?
     @Environment(AppModel.self) private var model
 
     var body: some View {
@@ -20,9 +20,9 @@ struct SimulatorDeviceRow: View {
             }
             Spacer()
             if let result {
-                Text(result)
+                Text(result.message)
                     .font(.caption)
-                    .foregroundStyle(result == "Installed" || result == "Rebooted" ? .green : .red)
+                    .foregroundStyle(result.isSuccess ? .green : .red)
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 260, alignment: .trailing)
             }

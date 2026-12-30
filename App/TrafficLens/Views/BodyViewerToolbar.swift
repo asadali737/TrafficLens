@@ -8,6 +8,9 @@ struct BodyViewerToolbar: View {
     let availableModes: [BodyMode]
     let decoded: Data
     let format: BodyFormat
+    let textDisplayLimit: Int
+
+    @State private var exportError: String?
 
     var body: some View {
         HStack(spacing: 8) {
@@ -51,6 +54,15 @@ struct BodyViewerToolbar: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+        .alert("Export Failed", isPresented: exportErrorBinding) {
+            Button("OK", role: .cancel) { exportError = nil }
+        } message: {
+            Text(exportError ?? "")
+        }
+    }
+
+    private var exportErrorBinding: Binding<Bool> {
+        Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })
     }
 
     private func copy() {
@@ -69,11 +81,7 @@ struct BodyViewerToolbar: View {
         case .image:
             text = BodyText.display(decoded)
         case .pretty:
-            switch format {
-            case .json: text = JSONPrettyPrinter.pretty(decoded) ?? BodyText.display(decoded)
-            case .xml: text = XMLPrettyPrinter.pretty(decoded) ?? BodyText.display(decoded)
-            default: text = BodyText.display(decoded)
-            }
+            text = format.prettyText(decoded, limit: textDisplayLimit)
         }
         pasteboard.setString(text, forType: .string)
     }
@@ -82,8 +90,11 @@ struct BodyViewerToolbar: View {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "body.\(fileExtension)"
         panel.canCreateDirectories = true
-        if panel.runModal() == .OK, let url = panel.url {
-            try? decoded.write(to: url)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try decoded.write(to: url)
+        } catch {
+            exportError = error.localizedDescription
         }
     }
 

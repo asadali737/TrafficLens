@@ -1,7 +1,5 @@
+import Foundation
 import SwiftUI
-import AppKit
-import FlowStore
-import ProxyCore
 
 enum BodyFormat: Equatable {
     case json
@@ -28,5 +26,16 @@ enum BodyFormat: Equatable {
         if data.contains(0) { return .binary }
         if String(data: data, encoding: .utf8) != nil { return .text }
         return .binary
+    }
+
+    /// Pretty-printed text for this format, falling back to the raw display when
+    /// the payload is too large or cannot be parsed.
+    func prettyText(_ data: Data, limit: Int) -> String {
+        guard data.count <= limit else { return BodyText.display(data) }
+        switch self {
+        case .json: return JSONPrettyPrinter.pretty(data) ?? BodyText.display(data)
+        case .xml: return XMLPrettyPrinter.pretty(data) ?? BodyText.display(data)
+        default: return BodyText.display(data)
+        }
     }
 }

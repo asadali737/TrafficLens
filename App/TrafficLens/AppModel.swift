@@ -25,12 +25,12 @@ final class AppModel {
 
     // Flow data. Kept out of observable state so live traffic does not
     // re-render every SwiftUI view; the table controller reads these directly.
-    private(set) var flows: [Flow] = []
-    private(set) var visibleFlows: [Flow] = []
-    private var flowIndex: [Int: Int] = [:]
-    private var visibleIndex: [Int: Int] = [:]
-    private var appCounts: [String: Int] = [:]
-    private var domainCounts: [String: Int] = [:]
+    @ObservationIgnored private(set) var flows: [Flow] = []
+    @ObservationIgnored private(set) var visibleFlows: [Flow] = []
+    @ObservationIgnored private var flowIndex: [Int: Int] = [:]
+    @ObservationIgnored private var visibleIndex: [Int: Int] = [:]
+    @ObservationIgnored private var appCounts: [String: Int] = [:]
+    @ObservationIgnored private var domainCounts: [String: Int] = [:]
 
     private(set) var flowCount = 0
     private(set) var visibleCount = 0
@@ -63,12 +63,6 @@ final class AppModel {
         set { setMapLocalEnabled(newValue) }
     }
 
-    /// Optional projection of `sourceSelection` so `List(selection:)` can use a key-path binding.
-    var selectedSource: SourceSelection? {
-        get { sourceSelection }
-        set { sourceSelection = newValue ?? .all }
-    }
-
     var isRecording = true
     var keychainAccessRequired = false
     var keychainMessage: String?
@@ -92,7 +86,7 @@ final class AppModel {
 
     var simulatorDevices: [SimulatorDevice] = []
     var selectedSimulatorIDs: Set<String> = []
-    var simulatorResults: [String: String] = [:]
+    var simulatorResults: [String: SimulatorResult] = [:]
     var simulatorError: String?
     var simulatorMessage: String?
     var isPreparingSimulators = false
@@ -180,7 +174,6 @@ final class AppModel {
         await restoreSystemProxyIfNeeded()
         sslProxying.load(from: sslProxyingURL)
         sslProxyingConfiguration = sslProxying.configuration
-        ruleStore.load()
         refreshMapLocalRules()
         savedCallStore.load()
         savedCalls = savedCallStore.calls
@@ -319,7 +312,7 @@ final class AppModel {
     private func scheduleApplyFilter() {
         guard !isApplyFilterScheduled else { return }
         isApplyFilterScheduled = true
-        Task { [weak self] in
+        DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.isApplyFilterScheduled = false
             self.applyFilter()
@@ -329,7 +322,7 @@ final class AppModel {
     private func scheduleSelectedFlowUpdate() {
         guard !isSelectedFlowUpdateScheduled else { return }
         isSelectedFlowUpdateScheduled = true
-        Task { [weak self] in
+        DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.isSelectedFlowUpdateScheduled = false
             self.updateSelectedFlow()
@@ -572,9 +565,9 @@ final class AppModel {
                         try await simulatorService.boot(udid: device.udid)
                     }
                     try await simulatorService.installRootCertificate(udid: device.udid, certificatePath: pemURL.path)
-                    simulatorResults[device.udid] = "Installed"
+                    simulatorResults[device.udid] = .installed
                 } catch {
-                    simulatorResults[device.udid] = (error as? SimulatorError)?.errorDescription ?? error.localizedDescription
+                    simulatorResults[device.udid] = .failed((error as? SimulatorError)?.errorDescription ?? error.localizedDescription)
                 }
             }
             simulatorMessage = "Certificate installed. Reboot the Simulators so they load it."
@@ -597,9 +590,9 @@ final class AppModel {
         for device in devices {
             do {
                 try await simulatorService.reboot(udid: device.udid)
-                simulatorResults[device.udid] = "Rebooted"
+                simulatorResults[device.udid] = .rebooted
             } catch {
-                simulatorResults[device.udid] = (error as? SimulatorError)?.errorDescription ?? error.localizedDescription
+                simulatorResults[device.udid] = .failed((error as? SimulatorError)?.errorDescription ?? error.localizedDescription)
             }
         }
         simulatorMessage = "Simulators rebooted."
@@ -805,7 +798,6 @@ final class AppModel {
     private func handle(_ event: FlowStore.Event) {
         switch event {
         case .upsert(let flow):
-            let _ /*isNew*/ = flowIndex[flow.id] == nil
             if let index = flowIndex[flow.id] {
                 let old = flows[index]
                 flows[index] = flow

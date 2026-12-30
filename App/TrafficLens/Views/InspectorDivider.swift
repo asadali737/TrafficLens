@@ -2,6 +2,7 @@ import SwiftUI
 
 struct InspectorDivider: View {
     @State private var isHovering = false
+    @State private var isCursorPushed = false
 
     var body: some View {
         ZStack {
@@ -17,8 +18,16 @@ struct InspectorDivider: View {
             isHovering = hovering
             if hovering {
                 NSCursor.resizeUpDown.push()
-            } else {
+                isCursorPushed = true
+            } else if isCursorPushed {
                 NSCursor.pop()
+                isCursorPushed = false
+            }
+        }
+        .onDisappear {
+            if isCursorPushed {
+                NSCursor.pop()
+                isCursorPushed = false
             }
         }
     }

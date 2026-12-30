@@ -1,7 +1,4 @@
-import SwiftUI
-import AppKit
-import FlowStore
-import ProxyCore
+import Foundation
 
 enum HexDump {
     static func string(from data: Data, limit: Int = 64 * 1024) -> String {

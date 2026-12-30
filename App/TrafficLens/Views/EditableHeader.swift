@@ -1,8 +1,4 @@
-import SwiftUI
-import Observation
-import AppKit
-import FlowStore
-import RequestSender
+import Foundation
 
 struct EditableHeader: Identifiable, Equatable {
     let id = UUID()

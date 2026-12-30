@@ -1,7 +1,4 @@
 import SwiftUI
-import AppKit
-import FlowStore
-import ProxyCore
 
 enum BodyMode: String, CaseIterable, Identifiable {
     case pretty

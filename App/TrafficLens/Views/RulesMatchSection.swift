@@ -22,7 +22,7 @@ struct RulesMatchSection: View {
             HStack(spacing: 16) {
                 Toggle("Include query string", isOn: $editor.draftIncludeQuery)
                 Picker("Method", selection: $editor.draftMethod) {
-                    ForEach(editor.methods, id: \.self) { method in
+                    ForEach(RulesEditorModel.methods, id: \.self) { method in
                         Text(method).tag(method)
                     }
                 }
