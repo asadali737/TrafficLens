@@ -40,9 +40,6 @@ struct SourceListView: View {
                     .tag(SourceSelection.all)
             }
             Section("Pinned") {
-                Label("Pinned", systemImage: "pin")
-                    .badge(model.pinnedDomains.count)
-                    .tag(SourceSelection.pinned)
                 ForEach(pinnedHosts, id: \.self) { host in
                     domainRow(host, count: model.domainGroups.first { $0.name == host }?.count, isPinned: true)
                 }
@@ -95,6 +92,14 @@ struct SourceListView: View {
         .contextMenu {
             Button(isPinned ? "Unpin" : "Pin") {
                 model.toggleDomainPin(host)
+            }
+            Divider()
+            Button(model.isSSLProxyingEnabled(for: host) ? "Disable SSL Proxying" : "Enable SSL Proxying") {
+                if model.isSSLProxyingEnabled(for: host) {
+                    model.disableSSLProxying(for: host)
+                } else {
+                    model.enableSSLProxying(for: host)
+                }
             }
         }
     }

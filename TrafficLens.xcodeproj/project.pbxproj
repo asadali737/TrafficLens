@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		DA959A092E1ACB48D6A94ECB /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F9FB9800FC7693BEFAC663B /* AppDelegate.swift */; };
 		3FCFEC565FACD1E77EB9C47D /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC005DBF87462C7B27C404BC /* AppModel.swift */; };
+		6443AC8B75BF2CD0E5CDABA4 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C25E188B668B5117198CEDE /* AppPreferences.swift */; };
 		6B21436CD637F9BE25FCBF1F /* CertificateExportFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60587EE9F211DD71EF2908FB /* CertificateExportFormat.swift */; };
 		C6BF7FA2E3C419FC10C4EC35 /* FlowTableChange.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F6B59686B642E70C7F6F41D /* FlowTableChange.swift */; };
 		245B305E057F4AF85E792EAD /* InspectorLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00623D6204DC4A3269C5F579 /* InspectorLayout.swift */; };
@@ -51,6 +52,8 @@
 		29BB24193168A84E22721817 /* EditableQueryItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A1E723AA677169DCE4F21C3 /* EditableQueryItem.swift */; };
 		48963E0D5B0B6AF9877AC470 /* EditorTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCD5081ECB73023A42D1D758 /* EditorTab.swift */; };
 		1A9ECB30AEEC31365BCC7E75 /* FilterBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF74FDC1AEB3ECD9DBC7C67D /* FilterBar.swift */; };
+		23341DA108EEEF117A7C633E /* FlowColumn.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF9CD8C331FB178BA8791FB6 /* FlowColumn.swift */; };
+		9C00E1BA823AD1CF6D6F1816 /* FlowColumnCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F72CA360D0B0D9A4BD4FE0D /* FlowColumnCell.swift */; };
 		339A9EBF3EED641A81098258 /* FlowHeaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D69B388719288B3637FF23C8 /* FlowHeaderView.swift */; };
 		96246B4F9ACF9DA69C352130 /* FlowInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D0072DE8EEDE90AFB6E9BA4 /* FlowInspector.swift */; };
 		E5FAA790A1BA2C5520C16F6A /* FlowListPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2A886B5247BA7A1E5C3FB78 /* FlowListPane.swift */; };
@@ -126,6 +129,7 @@
 /* Begin PBXFileReference section */
 		6F9FB9800FC7693BEFAC663B /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		DC005DBF87462C7B27C404BC /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		2C25E188B668B5117198CEDE /* AppPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPreferences.swift; sourceTree = "<group>"; };
 		60587EE9F211DD71EF2908FB /* CertificateExportFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CertificateExportFormat.swift; sourceTree = "<group>"; };
 		0F6B59686B642E70C7F6F41D /* FlowTableChange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTableChange.swift; sourceTree = "<group>"; };
 		00623D6204DC4A3269C5F579 /* InspectorLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorLayout.swift; sourceTree = "<group>"; };
@@ -168,6 +172,8 @@
 		2A1E723AA677169DCE4F21C3 /* EditableQueryItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditableQueryItem.swift; sourceTree = "<group>"; };
 		BCD5081ECB73023A42D1D758 /* EditorTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorTab.swift; sourceTree = "<group>"; };
 		FF74FDC1AEB3ECD9DBC7C67D /* FilterBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterBar.swift; sourceTree = "<group>"; };
+		FF9CD8C331FB178BA8791FB6 /* FlowColumn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowColumn.swift; sourceTree = "<group>"; };
+		7F72CA360D0B0D9A4BD4FE0D /* FlowColumnCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowColumnCell.swift; sourceTree = "<group>"; };
 		D69B388719288B3637FF23C8 /* FlowHeaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowHeaderView.swift; sourceTree = "<group>"; };
 		6D0072DE8EEDE90AFB6E9BA4 /* FlowInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowInspector.swift; sourceTree = "<group>"; };
 		B2A886B5247BA7A1E5C3FB78 /* FlowListPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowListPane.swift; sourceTree = "<group>"; };
@@ -267,6 +273,7 @@
 			children = (
 				6F9FB9800FC7693BEFAC663B /* AppDelegate.swift */,
 				DC005DBF87462C7B27C404BC /* AppModel.swift */,
+				2C25E188B668B5117198CEDE /* AppPreferences.swift */,
 				60587EE9F211DD71EF2908FB /* CertificateExportFormat.swift */,
 				0F6B59686B642E70C7F6F41D /* FlowTableChange.swift */,
 				00623D6204DC4A3269C5F579 /* InspectorLayout.swift */,
@@ -328,6 +335,8 @@
 				2A1E723AA677169DCE4F21C3 /* EditableQueryItem.swift */,
 				BCD5081ECB73023A42D1D758 /* EditorTab.swift */,
 				FF74FDC1AEB3ECD9DBC7C67D /* FilterBar.swift */,
+				FF9CD8C331FB178BA8791FB6 /* FlowColumn.swift */,
+				7F72CA360D0B0D9A4BD4FE0D /* FlowColumnCell.swift */,
 				D69B388719288B3637FF23C8 /* FlowHeaderView.swift */,
 				6D0072DE8EEDE90AFB6E9BA4 /* FlowInspector.swift */,
 				B2A886B5247BA7A1E5C3FB78 /* FlowListPane.swift */,
@@ -486,6 +495,7 @@
 			files = (
 				DA959A092E1ACB48D6A94ECB /* AppDelegate.swift in Sources */,
 				3FCFEC565FACD1E77EB9C47D /* AppModel.swift in Sources */,
+				6443AC8B75BF2CD0E5CDABA4 /* AppPreferences.swift in Sources */,
 				6B21436CD637F9BE25FCBF1F /* CertificateExportFormat.swift in Sources */,
 				C6BF7FA2E3C419FC10C4EC35 /* FlowTableChange.swift in Sources */,
 				245B305E057F4AF85E792EAD /* InspectorLayout.swift in Sources */,
@@ -528,6 +538,8 @@
 				29BB24193168A84E22721817 /* EditableQueryItem.swift in Sources */,
 				48963E0D5B0B6AF9877AC470 /* EditorTab.swift in Sources */,
 				1A9ECB30AEEC31365BCC7E75 /* FilterBar.swift in Sources */,
+				23341DA108EEEF117A7C633E /* FlowColumn.swift in Sources */,
+				9C00E1BA823AD1CF6D6F1816 /* FlowColumnCell.swift in Sources */,
 				339A9EBF3EED641A81098258 /* FlowHeaderView.swift in Sources */,
 				96246B4F9ACF9DA69C352130 /* FlowInspector.swift in Sources */,
 				E5FAA790A1BA2C5520C16F6A /* FlowListPane.swift in Sources */,
