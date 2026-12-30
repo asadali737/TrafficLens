@@ -26,9 +26,9 @@ enum Formatters {
     static func duration(_ seconds: TimeInterval?) -> String {
         guard let seconds else { return "—" }
         if seconds < 1 {
-            return String(format: "%.0f ms", seconds * 1000)
+            return "\((seconds * 1000).formatted(.number.precision(.fractionLength(0)))) ms"
         }
-        return String(format: "%.2f s", seconds)
+        return "\(seconds.formatted(.number.precision(.fractionLength(2)))) s"
     }
 
     static func bytes(_ count: Int) -> String {
@@ -37,9 +37,9 @@ enum Formatters {
         }
         let kb = Double(count) / 1024
         if kb < 1024 {
-            return String(format: "%.1f KB", kb)
+            return "\(kb.formatted(.number.precision(.fractionLength(1)))) KB"
         }
-        return String(format: "%.1f MB", kb / 1024)
+        return "\((kb / 1024).formatted(.number.precision(.fractionLength(1)))) MB"
     }
 
     static func status(_ flow: Flow) -> String {

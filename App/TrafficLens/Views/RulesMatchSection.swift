@@ -1,0 +1,36 @@
+import SwiftUI
+import RuleEngine
+
+struct RulesMatchSection: View {
+    @Bindable var editor: RulesEditorModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Match")
+                .font(.headline)
+            HStack(spacing: 8) {
+                TextField("https://api.example.com/v1/*", text: $editor.draftPattern)
+                    .textFieldStyle(.roundedBorder)
+                Picker("Pattern", selection: $editor.draftPatternKind) {
+                    ForEach(MapLocalPatternKind.allCases) { kind in
+                        Text(kind.title).tag(kind)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+            }
+            HStack(spacing: 16) {
+                Toggle("Include query string", isOn: $editor.draftIncludeQuery)
+                Picker("Method", selection: $editor.draftMethod) {
+                    ForEach(editor.methods, id: \.self) { method in
+                        Text(method).tag(method)
+                    }
+                }
+                .frame(width: 180)
+            }
+            Text("Wildcard uses * for any sequence and ? for one character. The first enabled matching rule wins.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}

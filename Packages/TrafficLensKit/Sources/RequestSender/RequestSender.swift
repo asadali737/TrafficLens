@@ -297,7 +297,7 @@ public final class RequestSender: @unchecked Sendable {
             originalFlowID: draft.originalFlowID
         )
         if local.delayMilliseconds > 0 {
-            try? await Task.sleep(nanoseconds: UInt64(local.delayMilliseconds) * 1_000_000)
+            try? await Task.sleep(for: .milliseconds(local.delayMilliseconds))
         }
         let response = RecordedResponse(
             status: local.status,

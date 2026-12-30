@@ -1,13 +1,14 @@
 import SwiftUI
 
 struct StatusBar: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 12) {
-            Circle()
-                .fill(model.isProxyRunning ? Color.green : Color.red)
-                .frame(width: 8, height: 8)
+            Image(systemName: model.isProxyRunning ? "circle.fill" : "circle.slash")
+                .font(.caption)
+                .foregroundStyle(model.isProxyRunning ? .green : .red)
+                .accessibilityLabel(model.isProxyRunning ? "Proxy running" : "Proxy stopped")
             Text(model.isProxyRunning ? "Listening on \(model.listenAddress)" : "Proxy stopped")
             if let error = model.proxyError {
                 Text(error)

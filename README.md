@@ -142,6 +142,8 @@ If a request does not appear, the client may be serving a cached response. Disab
 
 The app target (`App/TrafficLens`) contains `AppModel`, the main window, the AppKit flow table, the inspector, and the Certificate, SSL Proxying, Simulators, Edit and Repeat, and Map Local windows.
 
+App state uses the Observation framework: `AppModel` and `RulesEditorModel` are `@Observable` classes passed with `.environment(_:)` and read with `@Environment(AppModel.self)`. Each view type lives in its own file under `Views/`, and window bodies are composed from small `View` structs rather than computed `some View` properties.
+
 ## Data and privacy
 
 - The proxy listens on the loopback address only (`127.0.0.1` or `::1`). Binding any other address is rejected.

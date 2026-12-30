@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
@@ -9,48 +10,9 @@ import SimulatorKit
 import RequestSender
 import RuleEngine
 
-enum CertificateExportFormat {
-    case pem
-    case der
-}
-
-enum InspectorLayout: String, CaseIterable, Identifiable {
-    case horizontal
-    case vertical
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .horizontal: return "Side by Side"
-        case .vertical: return "Stacked"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .horizontal: return "rectangle.split.2x1"
-        case .vertical: return "rectangle.split.1x2"
-        }
-    }
-}
-
-struct SourceGroup: Identifiable, Hashable {
-    var name: String
-    var count: Int
-    var id: String { name }
-}
-
-enum FlowTableChange {
-    case reload
-    case insert(row: Int)
-    case update(row: Int)
-    case remove(row: Int)
-    case clear
-}
-
 @MainActor
-final class AppModel: ObservableObject {
+@Observable
+final class AppModel {
     let store: FlowStore
     let certificateAuthority: CertificateAuthority
     let trustManager: TrustManager
@@ -61,8 +23,8 @@ final class AppModel: ObservableObject {
     let ruleStore: RuleStore
     let savedCallStore: SavedAPICallStore
 
-    // Flow data. Kept out of @Published so live traffic does not re-render
-    // every SwiftUI view; the table controller reads these directly.
+    // Flow data. Kept out of observable state so live traffic does not
+    // re-render every SwiftUI view; the table controller reads these directly.
     private(set) var flows: [Flow] = []
     private(set) var visibleFlows: [Flow] = []
     private var flowIndex: [Int: Int] = [:]
@@ -70,23 +32,23 @@ final class AppModel: ObservableObject {
     private var appCounts: [String: Int] = [:]
     private var domainCounts: [String: Int] = [:]
 
-    @Published private(set) var flowCount = 0
-    @Published private(set) var visibleCount = 0
-    @Published private(set) var pinnedCount = 0
-    @Published private(set) var appGroups: [SourceGroup] = []
-    @Published private(set) var domainGroups: [SourceGroup] = []
-    @Published private(set) var selectedFlow: Flow?
-    @Published var selectedFlowIDs: Set<Int> = [] {
+    private(set) var flowCount = 0
+    private(set) var visibleCount = 0
+    private(set) var pinnedCount = 0
+    private(set) var appGroups: [SourceGroup] = []
+    private(set) var domainGroups: [SourceGroup] = []
+    private(set) var selectedFlow: Flow?
+    var selectedFlowIDs: Set<Int> = [] {
         didSet { scheduleSelectedFlowUpdate() }
     }
 
-    @Published var filter = FlowFilter() {
+    var filter = FlowFilter() {
         didSet {
             guard filter != oldValue else { return }
             scheduleApplyFilter()
         }
     }
-    @Published var sourceSelection: SourceSelection = .all {
+    var sourceSelection: SourceSelection = .all {
         didSet {
             guard sourceSelection != oldValue else { return }
             selectedSavedCallID = nil
@@ -95,53 +57,65 @@ final class AppModel: ObservableObject {
         }
     }
 
-    @Published var isRecording = true
-    @Published var keychainAccessRequired = false
-    @Published var keychainMessage: String?
-    @Published var isProxyRunning = false
-    @Published var listenPort = 9090
-    @Published var proxyError: String?
-    @Published var showPortError = false
-    @Published var showSidebar = true
-    @Published var inspectorLayout: InspectorLayout = .horizontal
-    @Published var activeTools: [String] = []
+    /// Writable projection of the Map Local master switch for `Toggle`.
+    var mapLocalEnabledBinding: Bool {
+        get { mapLocalEnabled }
+        set { setMapLocalEnabled(newValue) }
+    }
 
-    @Published private(set) var certificateInfo: CertificateInfo?
-    @Published private(set) var certificateStatus: CertificateStatus = .notCreated
-    @Published var certificateMessage: String?
-    @Published var certificateError: String?
-    @Published var sslProxyingConfiguration = SSLProxyingConfiguration()
+    /// Optional projection of `sourceSelection` so `List(selection:)` can use a key-path binding.
+    var selectedSource: SourceSelection? {
+        get { sourceSelection }
+        set { sourceSelection = newValue ?? .all }
+    }
 
-    @Published var isSystemProxyOn = false
-    @Published var systemProxyError: String?
-    @Published var systemProxyMessage: String?
+    var isRecording = true
+    var keychainAccessRequired = false
+    var keychainMessage: String?
+    var isProxyRunning = false
+    var listenPort = 9090
+    var proxyError: String?
+    var showPortError = false
+    var showSidebar = true
+    var inspectorLayout: InspectorLayout = .horizontal
+    var activeTools: [String] = []
 
-    @Published var simulatorDevices: [SimulatorDevice] = []
-    @Published var selectedSimulatorIDs: Set<String> = []
-    @Published var simulatorResults: [String: String] = [:]
-    @Published var simulatorError: String?
-    @Published var simulatorMessage: String?
-    @Published var isPreparingSimulators = false
-    @Published var isRebootingSimulators = false
-    @Published var xcrunAvailable = true
+    private(set) var certificateInfo: CertificateInfo?
+    private(set) var certificateStatus: CertificateStatus = .notCreated
+    var certificateMessage: String?
+    var certificateError: String?
+    var sslProxyingConfiguration = SSLProxyingConfiguration()
 
-    @Published var editRepeatRequestID: Int?
+    var isSystemProxyOn = false
+    var systemProxyError: String?
+    var systemProxyMessage: String?
 
-    @Published private(set) var mapLocalRules: [MapLocalRule] = []
-    @Published private(set) var mapLocalEnabled = true
-    @Published private(set) var mapLocalDefaultFolder: URL = RuleStore.defaultFolderURL
-    @Published var mapLocalSelectedRuleID: UUID?
-    @Published var rulesWindowRequest = 0
+    var simulatorDevices: [SimulatorDevice] = []
+    var selectedSimulatorIDs: Set<String> = []
+    var simulatorResults: [String: String] = [:]
+    var simulatorError: String?
+    var simulatorMessage: String?
+    var isPreparingSimulators = false
+    var isRebootingSimulators = false
+    var xcrunAvailable = true
 
-    @Published private(set) var savedCalls: [SavedAPICall] = []
-    @Published private(set) var selectedSavedCall: SavedAPICall?
-    @Published var selectedSavedCallID: UUID? {
+    var editRepeatRequestID: Int?
+
+    private(set) var mapLocalRules: [MapLocalRule] = []
+    private(set) var mapLocalEnabled = true
+    private(set) var mapLocalDefaultFolder: URL = RuleStore.defaultFolderURL
+    var mapLocalSelectedRuleID: UUID?
+    var rulesWindowRequest = 0
+
+    private(set) var savedCalls: [SavedAPICall] = []
+    private(set) var selectedSavedCall: SavedAPICall?
+    var selectedSavedCallID: UUID? {
         didSet {
             guard selectedSavedCallID != oldValue else { return }
             selectedSavedCall = savedCalls.first { $0.id == selectedSavedCallID }
         }
     }
-    @Published var savedCallMessage: String?
+    var savedCallMessage: String?
 
     weak var tableController: FlowTableController?
 
@@ -341,12 +315,11 @@ final class AppModel: ObservableObject {
 
     // Filter and selection changes can originate inside SwiftUI view updates
     // (binding setters, pickers, table selection callbacks). Coalesce the
-    // derived-state updates and run them on the next run loop turn so their
-    // @Published mutations happen outside the view update pass.
+    // derived-state updates and run them after the current update pass.
     private func scheduleApplyFilter() {
         guard !isApplyFilterScheduled else { return }
         isApplyFilterScheduled = true
-        DispatchQueue.main.async { [weak self] in
+        Task { [weak self] in
             guard let self else { return }
             self.isApplyFilterScheduled = false
             self.applyFilter()
@@ -356,7 +329,7 @@ final class AppModel: ObservableObject {
     private func scheduleSelectedFlowUpdate() {
         guard !isSelectedFlowUpdateScheduled else { return }
         isSelectedFlowUpdateScheduled = true
-        DispatchQueue.main.async { [weak self] in
+        Task { [weak self] in
             guard let self else { return }
             self.isSelectedFlowUpdateScheduled = false
             self.updateSelectedFlow()

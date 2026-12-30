@@ -2,26 +2,11 @@ import SwiftUI
 import FlowStore
 
 struct SourceListView: View {
-    @EnvironmentObject var model: AppModel
-
-    private var selectionBinding: Binding<SourceSelection?> {
-        Binding(
-            get: { model.sourceSelection },
-            set: { newValue in
-                let selection = newValue ?? .all
-                guard model.sourceSelection != selection else { return }
-                // The List calls this setter while SwiftUI is updating views.
-                // Defer the model mutation so its @Published updates happen
-                // outside the view update pass.
-                DispatchQueue.main.async {
-                    model.sourceSelection = selection
-                }
-            }
-        )
-    }
+    @Environment(AppModel.self) private var model
 
     var body: some View {
-        List(selection: selectionBinding) {
+        @Bindable var model = model
+        List(selection: $model.selectedSource) {
             Section {
                 Label("All Flows", systemImage: "tray.full")
                     .badge(model.flowCount)

@@ -3,7 +3,7 @@ import FlowStore
 
 struct InspectorWindow: View {
     let flowID: Int?
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @State private var flow: Flow?
 
     var body: some View {
