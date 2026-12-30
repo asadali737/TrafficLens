@@ -20,6 +20,23 @@ struct SourceListView: View {
         )
     }
 
+    /// Flow counts by host, so pinned rows do not rescan `domainGroups`.
+    private var domainCounts: [String: Int] {
+        Dictionary(model.domainGroups.map { ($0.name, $0.count) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// Pinned hosts, live ones first. Hosts without live flows stay listed so
+    /// they can still be unpinned.
+    private var pinnedHosts: [String] {
+        let counts = domainCounts
+        return model.pinnedDomains.sorted { lhs, rhs in
+            let lhsLive = counts[lhs] != nil
+            let rhsLive = counts[rhs] != nil
+            if lhsLive != rhsLive { return lhsLive }
+            return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
+        }
+    }
+
     var body: some View {
         List(selection: selectionBinding) {
             Section {
@@ -28,9 +45,9 @@ struct SourceListView: View {
                     .tag(SourceSelection.all)
             }
             Section("Pinned") {
-                Label("Pinned", systemImage: "pin")
-                    .badge(model.pinnedCount)
-                    .tag(SourceSelection.pinned)
+                ForEach(pinnedHosts, id: \.self) { host in
+                    domainRow(host, count: domainCounts[host], isPinned: true)
+                }
             }
             Section("Saved API") {
                 Label("Saved API", systemImage: "square.and.arrow.down")
@@ -45,14 +62,54 @@ struct SourceListView: View {
                 }
             }
             Section("Domains") {
-                ForEach(model.domainGroups) { group in
-                    Label(group.name, systemImage: "globe")
-                        .badge(group.count)
-                        .tag(SourceSelection.domain(group.name))
+                ForEach(model.domainGroups.filter { !model.isDomainPinned($0.name) }) { group in
+                    domainRow(group.name, count: group.count, isPinned: false)
                 }
             }
         }
         .listStyle(.sidebar)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func domainRow(_ host: String, count: Int?, isPinned: Bool) -> some View {
+        HStack(spacing: 4) {
+            Label(host, systemImage: "globe")
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 0)
+            if let count {
+                Text("\(count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Button {
+                model.toggleDomainPin(host)
+            } label: {
+                Image(systemName: isPinned ? "pin.fill" : "pin")
+                    .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(pinTitle(for: host, isPinned: isPinned))
+            .accessibilityLabel(pinTitle(for: host, isPinned: isPinned))
+        }
+        .tag(SourceSelection.domain(host))
+        .contextMenu {
+            Button(pinTitle(for: host, isPinned: isPinned)) {
+                model.toggleDomainPin(host)
+            }
+            Divider()
+            Button(sslProxyingTitle(for: host)) {
+                model.toggleSSLProxying(for: host)
+            }
+        }
+    }
+
+    private func pinTitle(for host: String, isPinned: Bool) -> String {
+        isPinned ? "Unpin \(host)" : "Pin \(host)"
+    }
+
+    private func sslProxyingTitle(for host: String) -> String {
+        model.isSSLProxyingEnabled(for: host) ? "Disable SSL Proxying" : "Enable SSL Proxying"
     }
 }

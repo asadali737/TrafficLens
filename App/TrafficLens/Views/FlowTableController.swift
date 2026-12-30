@@ -14,27 +14,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
 
     func configure(tableView: NSTableView) {
         self.tableView = tableView
-        let definitions: [(id: String, title: String, width: CGFloat, minWidth: CGFloat, alignment: NSTextAlignment)] = [
-            ("id", "ID", 44, 36, .right),
-            ("state", "", 24, 24, .center),
-            ("url", "URL", 320, 160, .left),
-            ("client", "Client", 100, 60, .left),
-            ("method", "Method", 64, 50, .left),
-            ("status", "Status", 56, 44, .right),
-            ("rule", "Rule", 130, 60, .left),
-            ("start", "Start", 92, 80, .left),
-            ("duration", "Duration", 72, 60, .right),
-            ("reqSize", "Req Size", 72, 60, .right),
-            ("respSize", "Resp Size", 72, 60, .right)
-        ]
-        for definition in definitions {
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(definition.id))
-            column.title = definition.title
-            column.width = definition.width
-            column.minWidth = definition.minWidth
-            column.resizingMask = definition.id == "url" ? [.autoresizingMask, .userResizingMask] : [.userResizingMask]
-            tableView.addTableColumn(column)
-        }
+        FlowTableFactory.addColumns(to: tableView)
         tableView.menu = makeMenu()
     }
 
@@ -46,78 +26,12 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let model, let column = tableColumn, row < model.visibleFlows.count else { return nil }
-        let flow = model.visibleFlows[row]
-        let identifier = column.identifier
-
-        switch identifier.rawValue {
-        case "id":
-            let cell = textCell(tableView, identifier: identifier, alignment: .right)
-            cell.textField?.stringValue = "\(flow.id)"
-            return cell
-        case "state":
-            let cell = stateCell(tableView, identifier: identifier)
-            let color: NSColor
-            switch flow.state {
-            case .pending: color = .systemOrange
-            case .completed: color = .systemGreen
-            case .failed: color = .systemRed
-            }
-            cell.imageView?.contentTintColor = color
-            return cell
-        case "url":
-            let cell = textCell(tableView, identifier: identifier, alignment: .left)
-            cell.textField?.stringValue = flow.request.url
-            cell.textField?.toolTip = flow.request.url
-            return cell
-        case "client":
-            let cell = textCell(tableView, identifier: identifier, alignment: .left)
-            cell.textField?.stringValue = flow.clientApp
-            return cell
-        case "method":
-            let cell = textCell(tableView, identifier: identifier, alignment: .left)
-            cell.textField?.stringValue = flow.request.method
-            return cell
-        case "status":
-            let cell = textCell(tableView, identifier: identifier, alignment: .right)
-            cell.textField?.stringValue = Formatters.status(flow)
-            if flow.state == .failed {
-                cell.textField?.textColor = .systemRed
-            } else {
-                cell.textField?.textColor = .labelColor
-            }
-            return cell
-        case "rule":
-            let cell = textCell(tableView, identifier: identifier, alignment: .left)
-            if let rule = flow.appliedRule {
-                cell.textField?.stringValue = "Map Local · \(rule)"
-                cell.textField?.textColor = .systemPurple
-                cell.textField?.toolTip = "Answered by Map Local rule \"\(rule)\""
-            } else {
-                cell.textField?.stringValue = ""
-                cell.textField?.textColor = .labelColor
-                cell.textField?.toolTip = nil
-            }
-            return cell
-        case "start":
-            let cell = textCell(tableView, identifier: identifier, alignment: .left)
-            cell.textField?.stringValue = Formatters.time(flow.timing.start)
-            return cell
-        case "duration":
-            let cell = textCell(tableView, identifier: identifier, alignment: .right)
-            let duration = flow.timing.duration ?? (flow.state == .pending ? Date.now.timeIntervalSince(flow.timing.start) : nil)
-            cell.textField?.stringValue = Formatters.duration(duration)
-            return cell
-        case "reqSize":
-            let cell = textCell(tableView, identifier: identifier, alignment: .right)
-            cell.textField?.stringValue = Formatters.bytes(flow.bytesSent)
-            return cell
-        case "respSize":
-            let cell = textCell(tableView, identifier: identifier, alignment: .right)
-            cell.textField?.stringValue = Formatters.bytes(flow.bytesReceived)
-            return cell
-        default:
-            return nil
-        }
+        return FlowColumnCell.view(
+            for: model.visibleFlows[row],
+            column: column,
+            tableView: tableView,
+            owner: self
+        )
     }
 
     // MARK: - Delegate
@@ -165,7 +79,13 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
                 tableView.reloadData()
                 return
             }
+            // Follow new traffic only when the user is already at the bottom,
+            // so inspecting older rows is not interrupted.
+            let shouldFollow = isScrolledToBottom
             tableView.insertRows(at: IndexSet(integer: row), withAnimation: [])
+            if shouldFollow {
+                scrollToBottom()
+            }
         case .update(let row):
             guard row >= 0, row < tableView.numberOfRows else { return }
             tableView.reloadData(
@@ -183,47 +103,20 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         }
     }
 
-    // MARK: - Cells
+    // MARK: - Scrolling
 
-    private func textCell(_ tableView: NSTableView, identifier: NSUserInterfaceItemIdentifier, alignment: NSTextAlignment) -> NSTableCellView {
-        if let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
-            return cell
-        }
-        let cell = NSTableCellView()
-        cell.identifier = identifier
-        let textField = NSTextField(labelWithString: "")
-        textField.translatesAutoresizingMaskIntoConstraints = false
-        textField.lineBreakMode = .byTruncatingTail
-        textField.alignment = alignment
-        textField.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-        textField.textColor = .labelColor
-        cell.addSubview(textField)
-        cell.textField = textField
-        NSLayoutConstraint.activate([
-            textField.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-            textField.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
-            textField.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
-        ])
-        return cell
+    private var isScrolledToBottom: Bool {
+        guard let tableView, let scrollView = tableView.enclosingScrollView else { return true }
+        let visible = scrollView.contentView.bounds
+        let contentHeight = tableView.bounds.height
+        // Treat "within a row of the bottom" as the bottom so a partially
+        // visible last row still follows new traffic.
+        return visible.maxY >= contentHeight - tableView.rowHeight
     }
 
-    private func stateCell(_ tableView: NSTableView, identifier: NSUserInterfaceItemIdentifier) -> NSTableCellView {
-        if let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
-            return cell
-        }
-        let cell = NSTableCellView()
-        cell.identifier = identifier
-        let imageView = NSImageView()
-        imageView.translatesAutoresizingMaskIntoConstraints = false
-        imageView.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)
-        imageView.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 8, weight: .regular)
-        cell.addSubview(imageView)
-        cell.imageView = imageView
-        NSLayoutConstraint.activate([
-            imageView.centerXAnchor.constraint(equalTo: cell.centerXAnchor),
-            imageView.centerYAnchor.constraint(equalTo: cell.centerYAnchor)
-        ])
-        return cell
+    private func scrollToBottom() {
+        guard let tableView, tableView.numberOfRows > 0 else { return }
+        tableView.scrollRowToVisible(tableView.numberOfRows - 1)
     }
 
     // MARK: - Context menu
@@ -241,24 +134,19 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         menu.addItem(.separator())
         menu.addItem(withTitle: "Enable SSL Proxying", action: #selector(toggleSSLProxying), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Pin", action: #selector(togglePin), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Delete", action: #selector(deleteSelected), keyEquivalent: "").target = self
         return menu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         let flows = targetFlows()
-        let allPinned = !flows.isEmpty && flows.allSatisfy(\.isPinned)
-        if let pinItem = menu.item(withTitle: "Pin") ?? menu.item(withTitle: "Unpin") {
-            pinItem.title = allPinned ? "Unpin" : "Pin"
-        }
         if let sslItem = menu.item(withTitle: "Enable SSL Proxying") ?? menu.item(withTitle: "Disable SSL Proxying") {
             let host = flows.first?.host ?? ""
             let enabled = !host.isEmpty && (model?.isSSLProxyingEnabled(for: host) ?? false)
             sslItem.title = enabled ? "Disable SSL Proxying" : "Enable SSL Proxying"
             sslItem.isEnabled = !host.isEmpty
         }
-        for title in ["Copy URL", "Copy as cURL", "Save Request/Response", "Repeat", "Edit and Repeat", "Map Local…", "Pin", "Unpin", "Delete"] {
+        for title in ["Copy URL", "Copy as cURL", "Save Request/Response", "Repeat", "Edit and Repeat", "Map Local…", "Delete"] {
             menu.item(withTitle: title)?.isEnabled = !flows.isEmpty
         }
     }
@@ -321,12 +209,6 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         } else {
             model?.enableSSLProxying(for: host)
         }
-    }
-
-    @objc private func togglePin() {
-        let flows = targetFlows()
-        guard !flows.isEmpty else { return }
-        model?.togglePin(ids: flows.map(\.id))
     }
 
     @objc private func deleteSelected() {

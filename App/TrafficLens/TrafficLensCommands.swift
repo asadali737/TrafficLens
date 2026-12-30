@@ -66,6 +66,12 @@ struct TrafficLensCommands: Commands {
                 openWindow(id: "sslProxying")
             }
             .keyboardShortcut("p", modifiers: [.command, .option])
+
+            Divider()
+
+            Button("Reset User Options") {
+                AppPreferences.reset()
+            }
         }
     }
 }
