@@ -77,12 +77,10 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertEqual(flow?.error, "Connection refused")
     }
 
-    func testPinDeleteAndClear() {
+    func testDeleteAndClear() {
         let store = FlowStore()
         let first = store.beginFlow(request: makeRequest(), clientApp: "A", transport: .http, timing: FlowTiming(), connection: ConnectionInfo())
         let second = store.beginFlow(request: makeRequest(), clientApp: "B", transport: .http, timing: FlowTiming(), connection: ConnectionInfo())
-        store.setPinned(id: first, pinned: true)
-        XCTAssertEqual(store.flow(id: first)?.isPinned, true)
 
         store.delete(ids: [first])
         XCTAssertNil(store.flow(id: first))
@@ -108,7 +106,21 @@ final class FlowStoreTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 50_000_000)
 
         let id = store.beginFlow(request: makeRequest(), clientApp: "A", transport: .http, timing: FlowTiming(), connection: ConnectionInfo())
-        store.setPinned(id: id, pinned: true)
+        store.completeFlow(
+            id: id,
+            response: RecordedResponse(
+                status: 200,
+                reason: "OK",
+                protocolVersion: "HTTP/1.1",
+                headers: [],
+                body: nil,
+                bodySize: 0
+            ),
+            timing: FlowTiming(start: Date(), end: Date()),
+            connection: ConnectionInfo(),
+            bytesSent: 0,
+            bytesReceived: 0
+        )
         store.delete(ids: [id])
         store.clear()
 
@@ -120,7 +132,7 @@ final class FlowStoreTests: XCTestCase {
             XCTFail("Expected upsert")
         }
         if case .upsert(let flow) = events[1] {
-            XCTAssertTrue(flow.isPinned)
+            XCTAssertEqual(flow.state, .completed)
         } else {
             XCTFail("Expected upsert")
         }
@@ -245,8 +257,6 @@ final class FlowStoreTests: XCTestCase {
             bytesSent: 10,
             bytesReceived: 20
         )
-        store.setPinned(id: imageID, pinned: true)
-
         let flows = store.snapshot()
         XCTAssertEqual(flows.count, 2)
 
@@ -260,9 +270,6 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertEqual(flows.filter { FlowFilter(contentKind: .image).matches($0) }.map(\.id), [imageID])
         XCTAssertEqual(flows.filter { FlowFilter(contentKind: .http).matches($0) }.map(\.id), [jsonID])
         XCTAssertEqual(flows.filter { FlowFilter(contentKind: .https).matches($0) }.map(\.id), [imageID])
-        XCTAssertEqual(flows.filter { FlowFilter(source: .pinned, pinnedDomains: ["cdn.example.com"]).matches($0) }.map(\.id), [imageID])
-        XCTAssertEqual(flows.filter { FlowFilter(source: .pinned, pinnedDomains: ["api.example.com"]).matches($0) }.map(\.id), [jsonID])
-        XCTAssertEqual(flows.filter { FlowFilter(source: .pinned).matches($0) }.map(\.id), [])
         XCTAssertEqual(flows.filter { FlowFilter(source: .app("Safari")).matches($0) }.map(\.id), [jsonID])
         XCTAssertEqual(flows.filter { FlowFilter(source: .domain("cdn.example.com")).matches($0) }.map(\.id), [imageID])
     }

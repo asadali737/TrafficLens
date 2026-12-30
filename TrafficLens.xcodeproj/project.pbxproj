@@ -58,6 +58,7 @@
 		96246B4F9ACF9DA69C352130 /* FlowInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D0072DE8EEDE90AFB6E9BA4 /* FlowInspector.swift */; };
 		E5FAA790A1BA2C5520C16F6A /* FlowListPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2A886B5247BA7A1E5C3FB78 /* FlowListPane.swift */; };
 		9835D56E8F65F745E6DC0F90 /* FlowTableController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3005356A58F36BEFE1C8351A /* FlowTableController.swift */; };
+		D351F8E157C5F9BF20F0F576 /* FlowTableFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1EF3D2BE10CC8EA085A4E2 /* FlowTableFactory.swift */; };
 		46D33CFA4FA7F7360E6AD5A0 /* FlowTableView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D491D3C654B1C344426E1E16 /* FlowTableView.swift */; };
 		5DD639814B14950871FDB457 /* FormDataView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D74CC71C30A5A6286204AE31 /* FormDataView.swift */; };
 		87BF207D2785144000686A27 /* HeaderListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF8330C192B99C7F0D44EC70 /* HeaderListView.swift */; };
@@ -178,6 +179,7 @@
 		6D0072DE8EEDE90AFB6E9BA4 /* FlowInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowInspector.swift; sourceTree = "<group>"; };
 		B2A886B5247BA7A1E5C3FB78 /* FlowListPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowListPane.swift; sourceTree = "<group>"; };
 		3005356A58F36BEFE1C8351A /* FlowTableController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTableController.swift; sourceTree = "<group>"; };
+		0A1EF3D2BE10CC8EA085A4E2 /* FlowTableFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTableFactory.swift; sourceTree = "<group>"; };
 		D491D3C654B1C344426E1E16 /* FlowTableView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowTableView.swift; sourceTree = "<group>"; };
 		D74CC71C30A5A6286204AE31 /* FormDataView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormDataView.swift; sourceTree = "<group>"; };
 		DF8330C192B99C7F0D44EC70 /* HeaderListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeaderListView.swift; sourceTree = "<group>"; };
@@ -341,6 +343,7 @@
 				6D0072DE8EEDE90AFB6E9BA4 /* FlowInspector.swift */,
 				B2A886B5247BA7A1E5C3FB78 /* FlowListPane.swift */,
 				3005356A58F36BEFE1C8351A /* FlowTableController.swift */,
+				0A1EF3D2BE10CC8EA085A4E2 /* FlowTableFactory.swift */,
 				D491D3C654B1C344426E1E16 /* FlowTableView.swift */,
 				D74CC71C30A5A6286204AE31 /* FormDataView.swift */,
 				DF8330C192B99C7F0D44EC70 /* HeaderListView.swift */,
@@ -544,6 +547,7 @@
 				96246B4F9ACF9DA69C352130 /* FlowInspector.swift in Sources */,
 				E5FAA790A1BA2C5520C16F6A /* FlowListPane.swift in Sources */,
 				9835D56E8F65F745E6DC0F90 /* FlowTableController.swift in Sources */,
+				D351F8E157C5F9BF20F0F576 /* FlowTableFactory.swift in Sources */,
 				46D33CFA4FA7F7360E6AD5A0 /* FlowTableView.swift in Sources */,
 				5DD639814B14950871FDB457 /* FormDataView.swift in Sources */,
 				87BF207D2785144000686A27 /* HeaderListView.swift in Sources */,

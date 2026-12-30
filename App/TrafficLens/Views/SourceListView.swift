@@ -20,13 +20,18 @@ struct SourceListView: View {
         )
     }
 
+    /// Flow counts by host, so pinned rows do not rescan `domainGroups`.
+    private var domainCounts: [String: Int] {
+        Dictionary(model.domainGroups.map { ($0.name, $0.count) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Pinned hosts, live ones first. Hosts without live flows stay listed so
     /// they can still be unpinned.
     private var pinnedHosts: [String] {
-        let live = Set(model.domainGroups.map(\.name))
+        let counts = domainCounts
         return model.pinnedDomains.sorted { lhs, rhs in
-            let lhsLive = live.contains(lhs)
-            let rhsLive = live.contains(rhs)
+            let lhsLive = counts[lhs] != nil
+            let rhsLive = counts[rhs] != nil
             if lhsLive != rhsLive { return lhsLive }
             return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
         }
@@ -41,7 +46,7 @@ struct SourceListView: View {
             }
             Section("Pinned") {
                 ForEach(pinnedHosts, id: \.self) { host in
-                    domainRow(host, count: model.domainGroups.first { $0.name == host }?.count, isPinned: true)
+                    domainRow(host, count: domainCounts[host], isPinned: true)
                 }
             }
             Section("Saved API") {
@@ -85,22 +90,26 @@ struct SourceListView: View {
                     .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
             }
             .buttonStyle(.plain)
-            .help(isPinned ? "Unpin \(host)" : "Pin \(host)")
-            .accessibilityLabel(isPinned ? "Unpin \(host)" : "Pin \(host)")
+            .help(pinTitle(for: host, isPinned: isPinned))
+            .accessibilityLabel(pinTitle(for: host, isPinned: isPinned))
         }
         .tag(SourceSelection.domain(host))
         .contextMenu {
-            Button(isPinned ? "Unpin" : "Pin") {
+            Button(pinTitle(for: host, isPinned: isPinned)) {
                 model.toggleDomainPin(host)
             }
             Divider()
-            Button(model.isSSLProxyingEnabled(for: host) ? "Disable SSL Proxying" : "Enable SSL Proxying") {
-                if model.isSSLProxyingEnabled(for: host) {
-                    model.disableSSLProxying(for: host)
-                } else {
-                    model.enableSSLProxying(for: host)
-                }
+            Button(sslProxyingTitle(for: host)) {
+                model.toggleSSLProxying(for: host)
             }
         }
+    }
+
+    private func pinTitle(for host: String, isPinned: Bool) -> String {
+        isPinned ? "Unpin \(host)" : "Pin \(host)"
+    }
+
+    private func sslProxyingTitle(for host: String) -> String {
+        model.isSSLProxyingEnabled(for: host) ? "Disable SSL Proxying" : "Enable SSL Proxying"
     }
 }

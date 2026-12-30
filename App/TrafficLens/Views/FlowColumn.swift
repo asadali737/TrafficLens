@@ -15,6 +15,11 @@ enum FlowColumn: String, CaseIterable, Identifiable {
     case duration
     case reqSize
     case respSize
+    /// Only the Saved API list shows this column.
+    case savedAt
+
+    /// Columns shared by both lists, in display order.
+    static let flowColumns: [FlowColumn] = [.id, .state, .url, .client, .method, .status, .rule, .start, .duration, .reqSize, .respSize]
 
     var id: String { rawValue }
 
@@ -31,6 +36,7 @@ enum FlowColumn: String, CaseIterable, Identifiable {
         case .duration: return "Duration"
         case .reqSize: return "Req Size"
         case .respSize: return "Resp Size"
+        case .savedAt: return "Saved"
         }
     }
 
@@ -47,6 +53,7 @@ enum FlowColumn: String, CaseIterable, Identifiable {
         case .duration: return 72
         case .reqSize: return 72
         case .respSize: return 72
+        case .savedAt: return 150
         }
     }
 
@@ -63,6 +70,7 @@ enum FlowColumn: String, CaseIterable, Identifiable {
         case .duration: return 60
         case .reqSize: return 60
         case .respSize: return 60
+        case .savedAt: return 120
         }
     }
 

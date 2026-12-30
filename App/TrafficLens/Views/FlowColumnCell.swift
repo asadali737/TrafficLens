@@ -76,6 +76,9 @@ enum FlowColumnCell {
             let cell = textCell(tableView, identifier: identifier, alignment: kind.alignment, owner: owner)
             cell.textField?.stringValue = Formatters.bytes(flow.bytesReceived)
             return cell
+        case .savedAt:
+            // Only the Saved API list has this column; it renders from the call.
+            return nil
         }
     }
 
@@ -92,7 +95,7 @@ enum FlowColumnCell {
         return cell
     }
 
-    static func textCell(
+    private static func textCell(
         _ tableView: NSTableView,
         identifier: NSUserInterfaceItemIdentifier,
         alignment: NSTextAlignment,
@@ -119,7 +122,7 @@ enum FlowColumnCell {
         return cell
     }
 
-    static func stateCell(
+    private static func stateCell(
         _ tableView: NSTableView,
         identifier: NSUserInterfaceItemIdentifier,
         owner: AnyObject

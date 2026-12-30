@@ -44,13 +44,7 @@ final class AppModel {
     private static let pinnedDomainsKey = "pinnedDomains"
 
     /// Hosts pinned from the sidebar. Persisted across launches.
-    private(set) var pinnedDomains: Set<String> = [] {
-        didSet {
-            guard pinnedDomains != oldValue else { return }
-            UserDefaults.standard.set(pinnedDomains.sorted(), forKey: Self.pinnedDomainsKey)
-            filter.pinnedDomains = pinnedDomains
-        }
-    }
+    private(set) var pinnedDomains: Set<String> = []
 
     var filter = FlowFilter() {
         didSet {
@@ -165,9 +159,7 @@ final class AppModel {
         }
         refreshMapLocalRules()
         savedCalls = savedCallStore.calls
-        let pinned = Set(UserDefaults.standard.stringArray(forKey: Self.pinnedDomainsKey) ?? [])
-        pinnedDomains = pinned
-        filter.pinnedDomains = pinned
+        pinnedDomains = Set(UserDefaults.standard.stringArray(forKey: Self.pinnedDomainsKey) ?? [])
     }
 
     private var sslProxyingURL: URL {
@@ -291,13 +283,6 @@ final class AppModel {
         store.delete(ids: ids)
     }
 
-    func togglePin(ids: [Int]) {
-        for id in ids {
-            let pinned = store.flow(id: id)?.isPinned ?? false
-            store.setPinned(id: id, pinned: !pinned)
-        }
-    }
-
     func toggleDomainPin(_ host: String) {
         guard !host.isEmpty else { return }
         if pinnedDomains.contains(host) {
@@ -305,6 +290,7 @@ final class AppModel {
         } else {
             pinnedDomains.insert(host)
         }
+        UserDefaults.standard.set(pinnedDomains.sorted(), forKey: Self.pinnedDomainsKey)
     }
 
     func isDomainPinned(_ host: String) -> Bool {
@@ -470,6 +456,14 @@ final class AppModel {
             configuration.include.append(SSLProxyingRule(pattern: host))
         }
         updateSSLProxying(configuration)
+    }
+
+    func toggleSSLProxying(for host: String) {
+        if isSSLProxyingEnabled(for: host) {
+            disableSSLProxying(for: host)
+        } else {
+            enableSSLProxying(for: host)
+        }
     }
 
     func disableSSLProxying(for host: String) {
@@ -827,7 +821,7 @@ final class AppModel {
             if let index = flowIndex[flow.id] {
                 let old = flows[index]
                 flows[index] = flow
-                if old.clientApp != flow.clientApp || old.host != flow.host || old.isPinned != flow.isPinned {
+                if old.clientApp != flow.clientApp || old.host != flow.host {
                     removeFromGroups(old)
                     addToGroups(flow)
                     publishGroups()

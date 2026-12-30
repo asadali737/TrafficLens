@@ -14,14 +14,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
 
     func configure(tableView: NSTableView) {
         self.tableView = tableView
-        for definition in FlowColumn.allCases {
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(definition.rawValue))
-            column.title = definition.title
-            column.width = definition.width
-            column.minWidth = definition.minWidth
-            column.resizingMask = definition == .url ? [.autoresizingMask, .userResizingMask] : [.userResizingMask]
-            tableView.addTableColumn(column)
-        }
+        FlowTableFactory.addColumns(to: tableView)
         tableView.menu = makeMenu()
     }
 

@@ -33,24 +33,14 @@ private struct SavedAPITableView: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSScrollView()
-        let tableView = NSTableView()
-        tableView.dataSource = context.coordinator
-        tableView.delegate = context.coordinator
-        tableView.usesAlternatingRowBackgroundColors = true
-        tableView.allowsMultipleSelection = false
-        tableView.allowsColumnReordering = true
-        tableView.allowsColumnResizing = true
-        tableView.rowHeight = 22
-        tableView.intercellSpacing = NSSize(width: 4, height: 2)
-        tableView.style = .plain
-        tableView.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        tableView.gridStyleMask = []
-        scrollView.documentView = tableView
-        scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = true
-        scrollView.autohidesScrollers = true
-        context.coordinator.configure(tableView: tableView)
+        let scrollView = FlowTableFactory.makeScrollView(
+            dataSource: context.coordinator,
+            delegate: context.coordinator,
+            allowsMultipleSelection: false
+        )
+        if let tableView = scrollView.documentView as? NSTableView {
+            context.coordinator.configure(tableView: tableView)
+        }
         return scrollView
     }
 
@@ -59,14 +49,18 @@ private struct SavedAPITableView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
-        context.coordinator.reload()
+        // Only touch the table when the data or selection actually changed;
+        // this view is re-evaluated on every captured flow.
+        context.coordinator.update(calls: model.savedCalls, selection: model.selectedSavedCallID)
     }
 }
 
 @MainActor
 private final class SavedAPITableController: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    private let model: AppModel
     private weak var tableView: NSTableView?
+    private let model: AppModel
+    private var calls: [SavedAPICall] = []
+    private var selection: UUID?
     private var isApplyingSelection = false
 
     init(model: AppModel) {
@@ -75,39 +69,36 @@ private final class SavedAPITableController: NSObject, NSTableViewDataSource, NS
 
     func configure(tableView: NSTableView) {
         self.tableView = tableView
-        for definition in FlowColumn.allCases {
-            let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(definition.rawValue))
-            column.title = definition.title
-            column.width = definition.width
-            column.minWidth = definition.minWidth
-            column.resizingMask = definition == .url ? [.autoresizingMask, .userResizingMask] : [.userResizingMask]
-            tableView.addTableColumn(column)
-        }
-        let saved = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("saved"))
-        saved.title = "Saved"
-        saved.width = 150
-        saved.minWidth = 120
-        saved.resizingMask = [.userResizingMask]
-        tableView.addTableColumn(saved)
+        FlowTableFactory.addColumns(to: tableView, extra: [.savedAt])
         tableView.menu = makeMenu()
     }
 
-    func reload() {
+    func update(calls: [SavedAPICall], selection: UUID?) {
         guard let tableView else { return }
-        tableView.reloadData()
-        syncSelection()
+        let callsChanged = calls.map(\.id) != self.calls.map(\.id)
+        let selectionChanged = selection != self.selection
+        guard callsChanged || selectionChanged else { return }
+
+        self.calls = calls
+        self.selection = selection
+        if callsChanged {
+            tableView.reloadData()
+        }
+        if selectionChanged {
+            syncSelection()
+        }
     }
 
     // MARK: - Data source
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        model.savedCalls.count
+        calls.count
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard let column = tableColumn, row < model.savedCalls.count else { return nil }
-        let call = model.savedCalls[row]
-        if column.identifier.rawValue == "saved" {
+        guard let column = tableColumn, row < calls.count else { return nil }
+        let call = calls[row]
+        if column.identifier.rawValue == FlowColumn.savedAt.rawValue {
             return FlowColumnCell.savedDateCell(for: call, column: column, tableView: tableView, owner: self)
         }
         return FlowColumnCell.view(for: call.flow, column: column, tableView: tableView, owner: self)
@@ -118,18 +109,17 @@ private final class SavedAPITableController: NSObject, NSTableViewDataSource, NS
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard let tableView, !isApplyingSelection else { return }
         let row = tableView.selectedRow
-        let id = row >= 0 && row < model.savedCalls.count ? model.savedCalls[row].id : nil
-        if model.selectedSavedCallID != id {
-            model.selectedSavedCallID = id
-        }
+        let id = row >= 0 && row < calls.count ? calls[row].id : nil
+        guard id != selection else { return }
+        selection = id
+        model.selectedSavedCallID = id
     }
 
     private func syncSelection() {
         guard let tableView else { return }
         isApplyingSelection = true
         defer { isApplyingSelection = false }
-        if let id = model.selectedSavedCallID,
-           let row = model.savedCalls.firstIndex(where: { $0.id == id }) {
+        if let selection, let row = calls.firstIndex(where: { $0.id == selection }) {
             tableView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         } else {
             tableView.deselectAll(nil)
@@ -148,8 +138,8 @@ private final class SavedAPITableController: NSObject, NSTableViewDataSource, NS
     private func targetCall() -> SavedAPICall? {
         guard let tableView else { return nil }
         let row = tableView.clickedRow >= 0 ? tableView.clickedRow : tableView.selectedRow
-        guard row >= 0, row < model.savedCalls.count else { return nil }
-        return model.savedCalls[row]
+        guard row >= 0, row < calls.count else { return nil }
+        return calls[row]
     }
 
     @objc private func revealInFinder() {

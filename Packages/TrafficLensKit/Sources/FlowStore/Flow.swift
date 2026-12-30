@@ -209,12 +209,11 @@ public struct Flow: Identifiable, Sendable, Codable {
     public var response: RecordedResponse?
     public var timing: FlowTiming
     public var connection: ConnectionInfo
-    public var isPinned: Bool
     public var bytesSent: Int
     public var bytesReceived: Int
     public var isResent: Bool
 
-    public init(id: Int, clientApp: String, state: FlowState, error: String? = nil, transport: FlowTransport, appliedRule: String? = nil, originalFlowID: Int? = nil, request: RecordedRequest, response: RecordedResponse? = nil, timing: FlowTiming, connection: ConnectionInfo, isPinned: Bool = false, bytesSent: Int = 0, bytesReceived: Int = 0, isResent: Bool = false) {
+    public init(id: Int, clientApp: String, state: FlowState, error: String? = nil, transport: FlowTransport, appliedRule: String? = nil, originalFlowID: Int? = nil, request: RecordedRequest, response: RecordedResponse? = nil, timing: FlowTiming, connection: ConnectionInfo, bytesSent: Int = 0, bytesReceived: Int = 0, isResent: Bool = false) {
         self.id = id
         self.clientApp = clientApp
         self.state = state
@@ -226,7 +225,6 @@ public struct Flow: Identifiable, Sendable, Codable {
         self.response = response
         self.timing = timing
         self.connection = connection
-        self.isPinned = isPinned
         self.bytesSent = bytesSent
         self.bytesReceived = bytesReceived
         self.isResent = isResent

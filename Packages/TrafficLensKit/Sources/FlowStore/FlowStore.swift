@@ -131,10 +131,6 @@ public final class FlowStore: @unchecked Sendable {
         }
     }
 
-    public func setPinned(id: Int, pinned: Bool) {
-        updateFlow(id: id) { $0.isPinned = pinned }
-    }
-
     public func delete(ids: [Int]) {
         let removed: [Flow] = state.withLock { state in
             var removed: [Flow] = []

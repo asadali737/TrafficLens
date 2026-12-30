@@ -9,24 +9,14 @@ struct FlowTableView: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scrollView = NSScrollView()
-        let tableView = NSTableView()
-        tableView.dataSource = context.coordinator
-        tableView.delegate = context.coordinator
-        tableView.usesAlternatingRowBackgroundColors = true
-        tableView.allowsMultipleSelection = true
-        tableView.allowsColumnReordering = true
-        tableView.allowsColumnResizing = true
-        tableView.rowHeight = 22
-        tableView.intercellSpacing = NSSize(width: 4, height: 2)
-        tableView.style = .plain
-        tableView.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        tableView.gridStyleMask = []
-        scrollView.documentView = tableView
-        scrollView.hasVerticalScroller = true
-        scrollView.hasHorizontalScroller = true
-        scrollView.autohidesScrollers = true
-        context.coordinator.configure(tableView: tableView)
+        let scrollView = FlowTableFactory.makeScrollView(
+            dataSource: context.coordinator,
+            delegate: context.coordinator,
+            allowsMultipleSelection: true
+        )
+        if let tableView = scrollView.documentView as? NSTableView {
+            context.coordinator.configure(tableView: tableView)
+        }
         model.tableController = context.coordinator
         return scrollView
     }
