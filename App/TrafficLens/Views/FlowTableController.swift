@@ -104,7 +104,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
             return cell
         case "duration":
             let cell = textCell(tableView, identifier: identifier, alignment: .right)
-            let duration = flow.timing.duration ?? (flow.state == .pending ? Date().timeIntervalSince(flow.timing.start) : nil)
+            let duration = flow.timing.duration ?? (flow.state == .pending ? Date.now.timeIntervalSince(flow.timing.start) : nil)
             cell.textField?.stringValue = Formatters.duration(duration)
             return cell
         case "reqSize":

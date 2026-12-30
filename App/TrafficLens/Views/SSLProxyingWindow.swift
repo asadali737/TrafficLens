@@ -1,15 +1,8 @@
 import SwiftUI
 import ProxyCore
 
-enum RuleTab: String, CaseIterable, Identifiable {
-    case include
-    case exclude
-
-    var id: String { rawValue }
-}
-
 struct SSLProxyingWindow: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
     @State private var configuration = SSLProxyingConfiguration()
     @State private var tab: RuleTab = .include
     @State private var loaded = false
@@ -95,11 +88,10 @@ struct SSLProxyingWindow: View {
                         text: $rule.pattern
                     )
                     .textFieldStyle(.roundedBorder)
-                    Button {
+                    Button("Delete Rule", systemImage: "trash") {
                         removeRule(rule.id)
-                    } label: {
-                        Image(systemName: "trash")
                     }
+                    .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
                     .help("Delete rule")
                 }

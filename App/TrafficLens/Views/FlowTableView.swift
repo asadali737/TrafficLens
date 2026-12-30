@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 struct FlowTableView: NSViewRepresentable {
-    @ObservedObject var model: AppModel
+    let model: AppModel
 
     func makeCoordinator() -> FlowTableController {
         FlowTableController(model: model)

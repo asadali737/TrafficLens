@@ -2,7 +2,7 @@ import SwiftUI
 import FlowStore
 
 struct SourceListView: View {
-    @EnvironmentObject var model: AppModel
+    @Environment(AppModel.self) private var model
 
     private var selectionBinding: Binding<SourceSelection?> {
         Binding(
@@ -11,7 +11,7 @@ struct SourceListView: View {
                 let selection = newValue ?? .all
                 guard model.sourceSelection != selection else { return }
                 // The List calls this setter while SwiftUI is updating views.
-                // Defer the model mutation so its @Published updates happen
+                // Defer the model mutation so its observable updates happen
                 // outside the view update pass.
                 DispatchQueue.main.async {
                     model.sourceSelection = selection

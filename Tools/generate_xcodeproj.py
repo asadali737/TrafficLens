@@ -12,34 +12,30 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROJECT_DIR = os.path.join(ROOT, "TrafficLens.xcodeproj")
 PBXPROJ = os.path.join(PROJECT_DIR, "project.pbxproj")
 
-APP_SOURCES = [
-    "TrafficLensApp.swift",
-    "AppModel.swift",
-    "Support/Formatters.swift",
-    "Support/CurlGenerator.swift",
-    "Support/RawMessage.swift",
-    "Views/MainWindow.swift",
-    "Views/FlowTableView.swift",
-    "Views/FlowTableController.swift",
-    "Views/SourceListView.swift",
-    "Views/FilterBar.swift",
-    "Views/InspectorView.swift",
-    "Views/BodyViewer.swift",
-    "Views/TextViewRepresentable.swift",
-    "Views/StatusBar.swift",
-    "Views/PortErrorSheet.swift",
-    "Views/InspectorWindow.swift",
-    "Views/CertificateWindow.swift",
-    "Views/SSLProxyingWindow.swift",
-    "Views/SimulatorWindow.swift",
-    "Views/EditRepeatWindow.swift",
-    "Views/RulesWindow.swift",
-]
+APP_DIR = os.path.join(ROOT, "App", "TrafficLens")
+
+
+def discover_sources() -> list[str]:
+    """Every Swift file in the app target, grouped root → Support → Views."""
+    sources = []
+    for name in sorted(os.listdir(APP_DIR)):
+        if name.endswith(".swift"):
+            sources.append(name)
+    for folder in ("Support", "Views"):
+        directory = os.path.join(APP_DIR, folder)
+        if not os.path.isdir(directory):
+            continue
+        for name in sorted(os.listdir(directory)):
+            if name.endswith(".swift"):
+                sources.append(f"{folder}/{name}")
+    return sources
+
+
+APP_SOURCES = discover_sources()
 
 RESOURCES = ["Assets.xcassets"]
 OTHER_FILES = ["Info.plist", "TrafficLens.entitlements"]
 
-_counter = 0
 
 
 def uid(key: str) -> str:
@@ -194,8 +190,10 @@ def main() -> None:
     lines.append(f"\t\t{app_group_id} /* TrafficLens */ = {{")
     lines.append("\t\t\tisa = PBXGroup;")
     lines.append("\t\t\tchildren = (")
-    lines.append(f"\t\t\t\t{file_ref_id('TrafficLensApp.swift')} /* TrafficLensApp.swift */,")
-    lines.append(f"\t\t\t\t{file_ref_id('AppModel.swift')} /* AppModel.swift */,")
+    for path in APP_SOURCES:
+        if "/" not in path:
+            name = os.path.basename(path)
+            lines.append(f"\t\t\t\t{file_ref_id(path)} /* {name} */,")
     lines.append(f"\t\t\t\t{support_group_id} /* Support */,")
     lines.append(f"\t\t\t\t{views_group_id} /* Views */,")
     lines.append(f"\t\t\t\t{file_ref_id('Assets.xcassets')} /* Assets.xcassets */,")
