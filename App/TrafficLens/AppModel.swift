@@ -34,12 +34,22 @@ final class AppModel {
 
     private(set) var flowCount = 0
     private(set) var visibleCount = 0
-    private(set) var pinnedCount = 0
     private(set) var appGroups: [SourceGroup] = []
     private(set) var domainGroups: [SourceGroup] = []
     private(set) var selectedFlow: Flow?
     var selectedFlowIDs: Set<Int> = [] {
         didSet { scheduleSelectedFlowUpdate() }
+    }
+
+    private static let pinnedDomainsKey = "pinnedDomains"
+
+    /// Hosts pinned from the sidebar. Persisted across launches.
+    private(set) var pinnedDomains: Set<String> = [] {
+        didSet {
+            guard pinnedDomains != oldValue else { return }
+            UserDefaults.standard.set(pinnedDomains.sorted(), forKey: Self.pinnedDomainsKey)
+            filter.pinnedDomains = pinnedDomains
+        }
     }
 
     var filter = FlowFilter() {
@@ -155,6 +165,9 @@ final class AppModel {
         }
         refreshMapLocalRules()
         savedCalls = savedCallStore.calls
+        let pinned = Set(UserDefaults.standard.stringArray(forKey: Self.pinnedDomainsKey) ?? [])
+        pinnedDomains = pinned
+        filter.pinnedDomains = pinned
     }
 
     private var sslProxyingURL: URL {
@@ -283,6 +296,19 @@ final class AppModel {
             let pinned = store.flow(id: id)?.isPinned ?? false
             store.setPinned(id: id, pinned: !pinned)
         }
+    }
+
+    func toggleDomainPin(_ host: String) {
+        guard !host.isEmpty else { return }
+        if pinnedDomains.contains(host) {
+            pinnedDomains.remove(host)
+        } else {
+            pinnedDomains.insert(host)
+        }
+    }
+
+    func isDomainPinned(_ host: String) -> Bool {
+        pinnedDomains.contains(host)
     }
 
     func flow(id: Int) -> Flow? {
@@ -859,7 +885,6 @@ final class AppModel {
             visibleIndex.removeAll()
             appCounts.removeAll()
             domainCounts.removeAll()
-            pinnedCount = 0
             selectedFlowIDs.removeAll()
             selectedFlow = nil
             visibleCount = 0
@@ -888,9 +913,6 @@ final class AppModel {
         if !host.isEmpty {
             domainCounts[host, default: 0] += 1
         }
-        if flow.isPinned {
-            pinnedCount += 1
-        }
     }
 
     private func removeFromGroups(_ flow: Flow) {
@@ -908,9 +930,6 @@ final class AppModel {
             } else {
                 domainCounts[host] = count - 1
             }
-        }
-        if flow.isPinned {
-            pinnedCount = max(0, pinnedCount - 1)
         }
     }
 

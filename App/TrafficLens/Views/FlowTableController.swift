@@ -165,7 +165,13 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
                 tableView.reloadData()
                 return
             }
+            // Follow new traffic only when the user is already at the bottom,
+            // so inspecting older rows is not interrupted.
+            let shouldFollow = isScrolledToBottom
             tableView.insertRows(at: IndexSet(integer: row), withAnimation: [])
+            if shouldFollow {
+                scrollToBottom()
+            }
         case .update(let row):
             guard row >= 0, row < tableView.numberOfRows else { return }
             tableView.reloadData(
@@ -183,8 +189,23 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         }
     }
 
-    // MARK: - Cells
+    // MARK: - Scrolling
 
+    private var isScrolledToBottom: Bool {
+        guard let tableView, let scrollView = tableView.enclosingScrollView else { return true }
+        let visible = scrollView.contentView.bounds
+        let contentHeight = tableView.bounds.height
+        // Treat "within a row of the bottom" as the bottom so a partially
+        // visible last row still follows new traffic.
+        return visible.maxY >= contentHeight - tableView.rowHeight
+    }
+
+    private func scrollToBottom() {
+        guard let tableView, tableView.numberOfRows > 0 else { return }
+        tableView.scrollRowToVisible(tableView.numberOfRows - 1)
+    }
+
+    // MARK: - Cells
     private func textCell(_ tableView: NSTableView, identifier: NSUserInterfaceItemIdentifier, alignment: NSTextAlignment) -> NSTableCellView {
         if let cell = tableView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
             return cell
@@ -241,24 +262,19 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         menu.addItem(.separator())
         menu.addItem(withTitle: "Enable SSL Proxying", action: #selector(toggleSSLProxying), keyEquivalent: "").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Pin", action: #selector(togglePin), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Delete", action: #selector(deleteSelected), keyEquivalent: "").target = self
         return menu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         let flows = targetFlows()
-        let allPinned = !flows.isEmpty && flows.allSatisfy(\.isPinned)
-        if let pinItem = menu.item(withTitle: "Pin") ?? menu.item(withTitle: "Unpin") {
-            pinItem.title = allPinned ? "Unpin" : "Pin"
-        }
         if let sslItem = menu.item(withTitle: "Enable SSL Proxying") ?? menu.item(withTitle: "Disable SSL Proxying") {
             let host = flows.first?.host ?? ""
             let enabled = !host.isEmpty && (model?.isSSLProxyingEnabled(for: host) ?? false)
             sslItem.title = enabled ? "Disable SSL Proxying" : "Enable SSL Proxying"
             sslItem.isEnabled = !host.isEmpty
         }
-        for title in ["Copy URL", "Copy as cURL", "Save Request/Response", "Repeat", "Edit and Repeat", "Map Local…", "Pin", "Unpin", "Delete"] {
+        for title in ["Copy URL", "Copy as cURL", "Save Request/Response", "Repeat", "Edit and Repeat", "Map Local…", "Delete"] {
             menu.item(withTitle: title)?.isEnabled = !flows.isEmpty
         }
     }
@@ -321,12 +337,6 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         } else {
             model?.enableSSLProxying(for: host)
         }
-    }
-
-    @objc private func togglePin() {
-        let flows = targetFlows()
-        guard !flows.isEmpty else { return }
-        model?.togglePin(ids: flows.map(\.id))
     }
 
     @objc private func deleteSelected() {

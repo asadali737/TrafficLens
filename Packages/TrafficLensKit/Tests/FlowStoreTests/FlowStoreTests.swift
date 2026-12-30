@@ -260,7 +260,9 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertEqual(flows.filter { FlowFilter(contentKind: .image).matches($0) }.map(\.id), [imageID])
         XCTAssertEqual(flows.filter { FlowFilter(contentKind: .http).matches($0) }.map(\.id), [jsonID])
         XCTAssertEqual(flows.filter { FlowFilter(contentKind: .https).matches($0) }.map(\.id), [imageID])
-        XCTAssertEqual(flows.filter { FlowFilter(source: .pinned).matches($0) }.map(\.id), [imageID])
+        XCTAssertEqual(flows.filter { FlowFilter(source: .pinned, pinnedDomains: ["cdn.example.com"]).matches($0) }.map(\.id), [imageID])
+        XCTAssertEqual(flows.filter { FlowFilter(source: .pinned, pinnedDomains: ["api.example.com"]).matches($0) }.map(\.id), [jsonID])
+        XCTAssertEqual(flows.filter { FlowFilter(source: .pinned).matches($0) }.map(\.id), [])
         XCTAssertEqual(flows.filter { FlowFilter(source: .app("Safari")).matches($0) }.map(\.id), [jsonID])
         XCTAssertEqual(flows.filter { FlowFilter(source: .domain("cdn.example.com")).matches($0) }.map(\.id), [imageID])
     }

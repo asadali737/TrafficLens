@@ -20,6 +20,18 @@ struct SourceListView: View {
         )
     }
 
+    /// Pinned hosts, live ones first. Hosts without live flows stay listed so
+    /// they can still be unpinned.
+    private var pinnedHosts: [String] {
+        let live = Set(model.domainGroups.map(\.name))
+        return model.pinnedDomains.sorted { lhs, rhs in
+            let lhsLive = live.contains(lhs)
+            let rhsLive = live.contains(rhs)
+            if lhsLive != rhsLive { return lhsLive }
+            return lhs.localizedCaseInsensitiveCompare(rhs) == .orderedAscending
+        }
+    }
+
     var body: some View {
         List(selection: selectionBinding) {
             Section {
@@ -29,8 +41,11 @@ struct SourceListView: View {
             }
             Section("Pinned") {
                 Label("Pinned", systemImage: "pin")
-                    .badge(model.pinnedCount)
+                    .badge(model.pinnedDomains.count)
                     .tag(SourceSelection.pinned)
+                ForEach(pinnedHosts, id: \.self) { host in
+                    domainRow(host, count: model.domainGroups.first { $0.name == host }?.count, isPinned: true)
+                }
             }
             Section("Saved API") {
                 Label("Saved API", systemImage: "square.and.arrow.down")
@@ -45,14 +60,42 @@ struct SourceListView: View {
                 }
             }
             Section("Domains") {
-                ForEach(model.domainGroups) { group in
-                    Label(group.name, systemImage: "globe")
-                        .badge(group.count)
-                        .tag(SourceSelection.domain(group.name))
+                ForEach(model.domainGroups.filter { !model.isDomainPinned($0.name) }) { group in
+                    domainRow(group.name, count: group.count, isPinned: false)
                 }
             }
         }
         .listStyle(.sidebar)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func domainRow(_ host: String, count: Int?, isPinned: Bool) -> some View {
+        HStack(spacing: 4) {
+            Label(host, systemImage: "globe")
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Spacer(minLength: 0)
+            if let count {
+                Text("\(count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Button {
+                model.toggleDomainPin(host)
+            } label: {
+                Image(systemName: isPinned ? "pin.fill" : "pin")
+                    .foregroundStyle(isPinned ? Color.accentColor : Color.secondary)
+            }
+            .buttonStyle(.plain)
+            .help(isPinned ? "Unpin \(host)" : "Pin \(host)")
+            .accessibilityLabel(isPinned ? "Unpin \(host)" : "Pin \(host)")
+        }
+        .tag(SourceSelection.domain(host))
+        .contextMenu {
+            Button(isPinned ? "Unpin" : "Pin") {
+                model.toggleDomainPin(host)
+            }
+        }
     }
 }

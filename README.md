@@ -76,15 +76,15 @@ Open **Certificate > Install Certificate on iOS > Simulators**. The window lists
 
 - **Toolbar**: fixed-height in-window bar with Record/Pause, Clear, System Proxy, SSL Proxying, Certificate, Sidebar, Layout, and Inspector buttons. Buttons keep their positions as the window resizes.
 - **Flow list**: ID, state, URL, client app, method, status, Map Local rule, start time, duration, request and response size. Rows update incrementally as traffic arrives.
-- **Sidebar**: All Flows, Pinned, Saved API (with the saved call count), apps, and domains. Toggle it from the toolbar.
+- **Sidebar**: All Flows, Pinned (pinned domains), Saved API (with the saved call count), apps, and domains. Toggle it from the toolbar. Pin a domain with the pin button on its row (or its context menu); pinned domains are listed under **Pinned** and persist across launches. **Pinned** filters the flow list to traffic from those domains.
 - **Filter bar**: text search across URL, method, status, headers, and body, plus content filters (HTTP, HTTPS, JSON, Image, Other).
 - **Inspector**: sits below the flow list and can be resized by dragging its top divider. Request tabs (Header, Query, Cookies, Auth, Body, Raw, Summary) and response tabs (Header, Set-Cookie, Body, Raw). Bodies support JSON pretty/tree, XML, HTML, form, multipart, image, text, hex, search, copy, and export.
-- **Context menu**: Copy URL, Copy as cURL, Save Request/Response, Repeat, Edit and Repeat, Map Local…, Enable/Disable SSL Proxying, Pin, Delete.
+- **Context menu**: Copy URL, Copy as cURL, Save Request/Response, Repeat, Edit and Repeat, Map Local…, Enable/Disable SSL Proxying, Delete.
 - **Quit confirmation**: quitting asks for confirmation with Cancel and Quit.
 
 ## Saved API calls
 
-Right-click a flow and choose **Save Request/Response** to save a snapshot of the request and response to `~/Library/Application Support/TrafficLens/Saved Requests/` (one JSON file per call, bodies inlined). Saved calls appear in the **Saved API** sidebar section with a count badge. Select **Saved API** to list the saved calls in the main flow view; select a call to inspect it in the inspector, or right-click it to reveal the file in Finder or delete it. Deleting removes the file from disk.
+Right-click a flow and choose **Save Request/Response** to save a snapshot of the request and response to `~/Library/Application Support/TrafficLens/Saved Requests/` (one JSON file per call, bodies inlined). Saved calls appear in the **Saved API** sidebar section with a count badge. Select **Saved API** to list the saved calls in the main flow view, with columns for ID, URL, method, status, and saved date; select a call to inspect it in the inspector, or right-click it to reveal the file in Finder or delete it. Deleting removes the file from disk.
 
 ## Edit and Repeat
 

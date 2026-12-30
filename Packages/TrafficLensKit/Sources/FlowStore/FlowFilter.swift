@@ -57,12 +57,21 @@ public struct FlowFilter: Sendable, Equatable {
     public var field: Field = .url
     public var contentKind: ContentKind = .all
     public var source: SourceSelection = .all
+    /// Hosts the user pinned from the sidebar. `.pinned` selects flows from these hosts.
+    public var pinnedDomains: Set<String> = []
 
-    public init(text: String = "", field: Field = .url, contentKind: ContentKind = .all, source: SourceSelection = .all) {
+    public init(
+        text: String = "",
+        field: Field = .url,
+        contentKind: ContentKind = .all,
+        source: SourceSelection = .all,
+        pinnedDomains: Set<String> = []
+    ) {
         self.text = text
         self.field = field
         self.contentKind = contentKind
         self.source = source
+        self.pinnedDomains = pinnedDomains
     }
 
     public var isEmpty: Bool {
@@ -80,7 +89,7 @@ public struct FlowFilter: Sendable, Equatable {
         case .all:
             return true
         case .pinned:
-            return flow.isPinned
+            return pinnedDomains.contains(flow.host)
         case .savedAll:
             // Saved calls are snapshots shown separately from live flows.
             return false
