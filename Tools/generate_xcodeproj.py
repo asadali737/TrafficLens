@@ -2,7 +2,7 @@
 """Generates TrafficLens.xcodeproj/project.pbxproj.
 
 The project is intentionally small: one macOS app target that links the local
-TrafficLensKit Swift package (FlowStore and ProxyCore products).
+TrafficLensKit Swift package (FlowStore, ProxyCore and SyntaxKit products).
 """
 
 import os
@@ -93,12 +93,14 @@ def main() -> None:
     simulatorkit_product_id = uid("product:SimulatorKit")
     requestsender_product_id = uid("product:RequestSender")
     ruleengine_product_id = uid("product:RuleEngine")
+    syntaxkit_product_id = uid("product:SyntaxKit")
     flowstore_build_id = uid("buildfile:FlowStore")
     proxycore_build_id = uid("buildfile:ProxyCore")
     certificatekit_build_id = uid("buildfile:CertificateKit")
     simulatorkit_build_id = uid("buildfile:SimulatorKit")
     requestsender_build_id = uid("buildfile:RequestSender")
     ruleengine_build_id = uid("buildfile:RuleEngine")
+    syntaxkit_build_id = uid("buildfile:SyntaxKit")
 
     lines = []
     lines.append("// !$*UTF8*$!")
@@ -146,6 +148,10 @@ def main() -> None:
         f"\t\t{ruleengine_build_id} /* RuleEngine in Frameworks */ = "
         f"{{isa = PBXBuildFile; productRef = {ruleengine_product_id} /* RuleEngine */; }};"
     )
+    lines.append(
+        f"\t\t{syntaxkit_build_id} /* SyntaxKit in Frameworks */ = "
+        f"{{isa = PBXBuildFile; productRef = {syntaxkit_product_id} /* SyntaxKit */; }};"
+    )
     lines.append("/* End PBXBuildFile section */")
     lines.append("")
 
@@ -184,6 +190,7 @@ def main() -> None:
     lines.append(f"\t\t\t\t{simulatorkit_build_id} /* SimulatorKit in Frameworks */,")
     lines.append(f"\t\t\t\t{requestsender_build_id} /* RequestSender in Frameworks */,")
     lines.append(f"\t\t\t\t{ruleengine_build_id} /* RuleEngine in Frameworks */,")
+    lines.append(f"\t\t\t\t{syntaxkit_build_id} /* SyntaxKit in Frameworks */,")
     lines.append("\t\t\t);")
     lines.append("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
     lines.append("\t\t};")
@@ -291,6 +298,7 @@ def main() -> None:
     lines.append(f"\t\t\t\t{simulatorkit_product_id} /* SimulatorKit */,")
     lines.append(f"\t\t\t\t{requestsender_product_id} /* RequestSender */,")
     lines.append(f"\t\t\t\t{ruleengine_product_id} /* RuleEngine */,")
+    lines.append(f"\t\t\t\t{syntaxkit_product_id} /* SyntaxKit */,")
     lines.append("\t\t\t);")
     lines.append("\t\t\tproductName = TrafficLens;")
     lines.append(f"\t\t\tproductReference = {product_ref_id} /* TrafficLens.app */;")
@@ -519,6 +527,11 @@ def main() -> None:
     lines.append("\t\t\tisa = XCSwiftPackageProductDependency;")
     lines.append(f"\t\t\tpackage = {package_ref_id} /* XCLocalSwiftPackageReference \"Packages/TrafficLensKit\" */;")
     lines.append("\t\t\tproductName = RuleEngine;")
+    lines.append("\t\t};")
+    lines.append(f"\t\t{syntaxkit_product_id} /* SyntaxKit */ = {{")
+    lines.append("\t\t\tisa = XCSwiftPackageProductDependency;")
+    lines.append(f"\t\t\tpackage = {package_ref_id} /* XCLocalSwiftPackageReference \"Packages/TrafficLensKit\" */;")
+    lines.append("\t\t\tproductName = SyntaxKit;")
     lines.append("\t\t};")
     lines.append("/* End XCSwiftPackageProductDependency section */")
     lines.append("")

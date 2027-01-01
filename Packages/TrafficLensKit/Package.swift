@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
-/// The TrafficLensKit package manifest: six libraries plus their test targets.
+/// The TrafficLensKit package manifest: seven libraries plus their test targets.
 let package = Package(
     name: "TrafficLensKit",
     platforms: [
@@ -13,7 +13,8 @@ let package = Package(
         .library(name: "SimulatorKit", targets: ["SimulatorKit"]),
         .library(name: "ProxyCore", targets: ["ProxyCore"]),
         .library(name: "RequestSender", targets: ["RequestSender"]),
-        .library(name: "RuleEngine", targets: ["RuleEngine"])
+        .library(name: "RuleEngine", targets: ["RuleEngine"]),
+        .library(name: "SyntaxKit", targets: ["SyntaxKit"])
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-nio.git", from: "2.65.0"),
@@ -85,6 +86,12 @@ let package = Package(
                 .swiftLanguageMode(.v6)
             ]
         ),
+        .target(
+            name: "SyntaxKit",
+            swiftSettings: [
+                .swiftLanguageMode(.v6)
+            ]
+        ),
         .testTarget(
             name: "FlowStoreTests",
             dependencies: ["FlowStore"],
@@ -146,6 +153,13 @@ let package = Package(
                 "RuleEngine",
                 "FlowStore"
             ],
+            swiftSettings: [
+                .swiftLanguageMode(.v6)
+            ]
+        ),
+        .testTarget(
+            name: "SyntaxKitTests",
+            dependencies: ["SyntaxKit"],
             swiftSettings: [
                 .swiftLanguageMode(.v6)
             ]
