@@ -8,16 +8,25 @@
 import Foundation
 import FlowStore
 
+/// How the body of a request draft is edited in the composer.
 public enum RequestBodyMode: String, CaseIterable, Sendable, Identifiable {
+    /// No body.
     case none
+    /// JSON body.
     case json
+    /// URL-encoded form body.
     case form
+    /// Multipart form body.
     case multipart
+    /// Plain text body.
     case raw
+    /// Body loaded from a binary file.
     case binary
 
+    /// The raw value, used as the identifier.
     public var id: String { rawValue }
 
+    /// Display name shown in the body mode picker.
     public var title: String {
         switch self {
         case .none: return "None"
@@ -30,14 +39,29 @@ public enum RequestBodyMode: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
+/// An editable request built in the composer before it is sent.
 public struct RequestDraft: Sendable, Equatable {
+    /// HTTP method, as typed by the user.
     public var method: String
+    /// Absolute request URL.
     public var url: String
+    /// Headers to send.
     public var headers: [HeaderField]
+    /// Body bytes, if any.
     public var body: Data?
+    /// How the body is edited in the composer.
     public var bodyMode: RequestBodyMode
+    /// Identifier of the flow this draft was created from, if any.
     public var originalFlowID: Int?
 
+    /// Creates a draft.
+    /// - Parameters:
+    ///   - method: HTTP method, as typed by the user.
+    ///   - url: Absolute request URL.
+    ///   - headers: Headers to send.
+    ///   - body: Body bytes, if any.
+    ///   - bodyMode: How the body is edited in the composer.
+    ///   - originalFlowID: Identifier of the flow this draft was created from, if any.
     public init(
         method: String,
         url: String,
@@ -55,6 +79,9 @@ public struct RequestDraft: Sendable, Equatable {
     }
 
     /// Builds a draft from a captured flow. The original flow is never changed.
+    /// - Parameter flow: The captured flow to copy.
+    /// - Returns: A draft with the flow's request and a body mode inferred from
+    ///   its `Content-Type` and body bytes.
     public static func from(flow: Flow) -> RequestDraft {
         let contentType = flow.request.header("Content-Type")?.lowercased() ?? ""
         let body = flow.request.body?.data()

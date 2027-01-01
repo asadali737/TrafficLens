@@ -9,11 +9,20 @@ import Foundation
 import Darwin
 import os
 
+/// Identifies the client process that owns a proxied connection.
 public struct ClientAppInfo: Sendable, Hashable {
+    /// Display name of the process.
     public var name: String
+    /// Process identifier of the client.
     public var pid: Int32
+    /// Executable path of the process, when known.
     public var path: String?
 
+    /// Creates information about a client app.
+    /// - Parameters:
+    ///   - name: Display name of the process.
+    ///   - pid: Process identifier.
+    ///   - path: Executable path, when known.
     public init(name: String, pid: Int32, path: String? = nil) {
         self.name = name
         self.pid = pid
@@ -25,38 +34,62 @@ public struct ClientAppInfo: Sendable, Hashable {
 /// Uses `libproc`; processes owned by other users may not be visible, in which
 /// case the caller shows "Unknown".
 public final class ClientAppResolver: @unchecked Sendable {
+    /// Process-wide resolver instance.
     public static let shared = ClientAppResolver()
 
+    /// Socket tuple used to look up the owning process.
     private struct PortKey: Hashable {
+        /// Local port of the socket.
         var localPort: UInt16
+        /// Remote port of the socket.
         var remotePort: UInt16
     }
 
+    /// Cached owner of a socket.
     private struct Entry {
+        /// Process identifier of the owner.
         var pid: pid_t
+        /// Display name of the owner.
         var name: String
     }
 
+    /// Mutable state protected by `state`.
     private struct State {
+        /// Cached socket owners keyed by port pair.
         var map: [PortKey: Entry] = [:]
+        /// Time at which `map` was last refreshed.
         var mapDate: Date = .distantPast
+        /// Completions waiting for the next refresh, keyed by port pair.
         var pending: [PortKey: [@Sendable (ClientAppInfo?) -> Void]] = [:]
+        /// Whether a background refresh is currently running.
         var refreshing = false
     }
 
+    /// Outcome of checking the cache for a lookup request.
     private enum Action {
+        /// The cache is fresh and holds this result.
         case cached(ClientAppInfo?)
+        /// The request was queued behind an in-flight refresh.
         case queued
+        /// The caller must start a refresh.
         case refresh
     }
 
+    /// Lock protecting all mutable state.
     private let state = OSAllocatedUnfairLock(initialState: State())
+    /// Background queue used to scan process sockets.
     private let queue = DispatchQueue(label: "TrafficLens.ClientAppResolver", qos: .utility)
+    /// How long a scanned socket map is considered fresh, in seconds.
     private let cacheLifetime: TimeInterval = 1.0
 
+    /// Creates a resolver with an empty cache.
     public init() {}
 
     /// Returns the app when the socket map is fresh, otherwise nil.
+    /// - Parameters:
+    ///   - localPort: Local port of the client socket.
+    ///   - remotePort: Remote port of the client socket.
+    /// - Returns: The owning app, or `nil` when the cache is stale or has no match.
     public func cachedApp(localPort: UInt16, remotePort: UInt16) -> ClientAppInfo? {
         let key = PortKey(localPort: localPort, remotePort: remotePort)
         return state.withLock { state in
@@ -68,6 +101,10 @@ public final class ClientAppResolver: @unchecked Sendable {
     }
 
     /// Resolves the app on a background queue. The completion is called exactly once.
+    /// - Parameters:
+    ///   - localPort: Local port of the client socket.
+    ///   - remotePort: Remote port of the client socket.
+    ///   - completion: Called with the owning app, or `nil` when it cannot be determined.
     public func resolve(localPort: UInt16, remotePort: UInt16, completion: @escaping @Sendable (ClientAppInfo?) -> Void) {
         let key = PortKey(localPort: localPort, remotePort: remotePort)
         let action: Action = state.withLock { state in
@@ -96,6 +133,7 @@ public final class ClientAppResolver: @unchecked Sendable {
         }
     }
 
+    /// Rescans process sockets and delivers results to every queued completion.
     private func refresh() {
         let map = scan()
         let callbacks: [(PortKey, [@Sendable (ClientAppInfo?) -> Void])] = state.withLock { state in
@@ -114,6 +152,8 @@ public final class ClientAppResolver: @unchecked Sendable {
         }
     }
 
+    /// Walks every process's open sockets and maps TCP port pairs to their owners.
+    /// - Returns: Socket owners keyed by local and remote port.
     private func scan() -> [PortKey: Entry] {
         var result: [PortKey: Entry] = [:]
         let pidBytes = proc_listpids(UInt32(PROC_ALL_PIDS), 0, nil, 0)
@@ -160,6 +200,9 @@ public final class ClientAppResolver: @unchecked Sendable {
         return result
     }
 
+    /// Looks up a process's short name, falling back to its executable name.
+    /// - Parameter pid: Process identifier to inspect.
+    /// - Returns: The process name, or `"Unknown"` when it cannot be read.
     private func processName(pid: pid_t) -> String {
         var buffer = [CChar](repeating: 0, count: 256)
         let length = proc_name(pid, &buffer, UInt32(buffer.count))
@@ -174,6 +217,9 @@ public final class ClientAppResolver: @unchecked Sendable {
         return "Unknown"
     }
 
+    /// Converts a null-terminated C character buffer to a Swift string.
+    /// - Parameter buffer: Buffer containing a null-terminated C string.
+    /// - Returns: The decoded string up to the first null byte.
     private static func string(fromCString buffer: [CChar]) -> String {
         let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
         return String(decoding: bytes, as: UTF8.self)

@@ -16,49 +16,98 @@ import FlowStore
 /// One plain HTTP request/response exchange. All methods run on the client
 /// channel's event loop; the upstream channel is created on the same loop.
 final class RequestExchange: @unchecked Sendable {
+    /// Identifier of the flow recording this exchange, or `nil` when not recording.
     let flowID: Int?
+    /// Shared proxy services and configuration.
     let context: ProxyContext
+    /// Channel connected to the client.
     let clientChannel: Channel
+    /// Head of the request received from the client.
     let requestHead: HTTPRequestHead
+    /// Destination parsed from the request.
     let target: RequestTarget
+    /// Time the request head was received.
     let startDate: Date
+    /// Whether the request asks to upgrade the connection (for example WebSocket).
     let isUpgrade: Bool
+    /// Whether the request uses the `HEAD` method.
     let isHeadRequest: Bool
+    /// Map Local rule that answers the request instead of the server, if any.
     let mapLocalOverride: MapLocalOverride?
 
+    /// Owning connection handler, notified when the exchange finishes.
     private weak var handler: ProxyConnectionHandler?
+    /// Event loop shared by the client and upstream channels.
     private let eventLoop: EventLoop
+    /// Accumulates the request body for recording.
     private let requestAccumulator: BodyAccumulator
+    /// Accumulates the response body for recording.
     private let responseAccumulator: BodyAccumulator
 
+    /// Channel connected to the upstream server, once established.
     private var upstreamChannel: Channel?
+    /// Whether the upstream connection is ready to receive request parts.
     private var upstreamConnected = false
+    /// Request parts buffered until the upstream connection is ready.
     private var pendingRequestParts: [HTTPClientRequestPart] = []
+    /// Head of the final response received from the server.
     private var responseHead: HTTPResponseHead?
+    /// Whether the response head has been forwarded to the client.
     private var responseStarted = false
+    /// Whether the exchange has finished and recorded its outcome.
     private var completed = false
+    /// Whether the client connection must be closed after the response ends.
     private var closeClientAfterResponse = false
+    /// Whether the pipeline has been switched to a raw relay for an upgrade.
     private var upgradeSwitched = false
 
+    /// Time spent resolving DNS, in seconds.
     private var dnsDuration: TimeInterval?
+    /// Time spent connecting to the server, in seconds.
     private var connectDuration: TimeInterval?
+    /// Time spent on the TLS handshake, in seconds.
     private var tlsDuration: TimeInterval?
+    /// Time from the request start to the first response byte, in seconds.
     private var firstByteTime: TimeInterval?
+    /// Number of request bytes sent to the server.
     private var bytesSent = 0
+    /// Number of response bytes received from the server.
     private var bytesReceived = 0
+    /// Connection details collected for the flow.
     private var connectionInfo: ConnectionInfo
+    /// Storage holding the recorded request body.
     private var requestBodyStorage: BodyStorage?
+    /// Size of the recorded request body in bytes.
     private var requestBodySize = 0
+    /// Storage holding the recorded response body.
     private var responseBodyStorage: BodyStorage?
+    /// Size of the recorded response body in bytes.
     private var responseBodySize = 0
 
+    /// Time the DNS lookup started.
     private var dnsStartDate: Date?
+    /// Time the upstream connection attempt started.
     private var connectStartDate: Date?
+    /// Time the TLS handshake started.
     private var tlsStartDate: Date?
+    /// Error from the most recent failed connection attempt.
     private var lastConnectError: Error?
 
+    /// Whether the target scheme requires TLS to the server.
     private var isTLS: Bool { target.scheme == "https" }
 
+    /// Creates an exchange for a single request.
+    /// - Parameters:
+    ///   - context: Shared proxy services and configuration.
+    ///   - flowID: Identifier of the flow to record, or `nil` when not recording.
+    ///   - clientChannel: Channel connected to the client.
+    ///   - requestHead: Head of the request received from the client.
+    ///   - target: Destination parsed from the request.
+    ///   - startDate: Time the request head was received.
+    ///   - isUpgrade: Whether the request asks to upgrade the connection.
+    ///   - isHeadRequest: Whether the request uses the `HEAD` method.
+    ///   - mapLocalOverride: Map Local rule that answers the request, if any.
+    ///   - handler: Owning connection handler.
     init(
         context: ProxyContext,
         flowID: Int?,
@@ -95,6 +144,7 @@ final class RequestExchange: @unchecked Sendable {
 
     // MARK: - Start
 
+    /// Begins the exchange by resolving the target host and connecting upstream.
     func start() {
         // A Map Local rule answers the request itself; the server is never contacted.
         if mapLocalOverride != nil { return }
@@ -116,6 +166,10 @@ final class RequestExchange: @unchecked Sendable {
         }
     }
 
+    /// Connects to the resolved addresses in order, falling back to the next on failure.
+    /// - Parameters:
+    ///   - addresses: Resolved addresses to try.
+    ///   - index: Index of the address to attempt.
     private func connect(addresses: [SocketAddress], index: Int) {
         guard index < addresses.count else {
             let error = lastConnectError.map { ProxyError.mapConnectError($0, host: target.host, port: target.port) }
@@ -182,6 +236,7 @@ final class RequestExchange: @unchecked Sendable {
         }
     }
 
+    /// Writes the forwarded request head and any buffered body parts upstream.
     private func sendRequestHeadAndPendingParts() {
         guard let channel = upstreamChannel else { return }
         let headers = HTTPUtilities.forwardedRequestHeaders(requestHead.headers, isUpgrade: isUpgrade)
@@ -202,6 +257,8 @@ final class RequestExchange: @unchecked Sendable {
 
     // MARK: - Request body
 
+    /// Records a request body chunk and forwards it upstream when connected.
+    /// - Parameter buffer: The body bytes received from the client.
     func receiveRequestBody(_ buffer: ByteBuffer) {
         guard !completed else { return }
         let data = Data(buffer.readableBytesView)
@@ -216,6 +273,8 @@ final class RequestExchange: @unchecked Sendable {
         }
     }
 
+    /// Finishes the request body and either answers it with Map Local or forwards the end upstream.
+    /// - Parameter trailers: Trailing headers sent after the body, if any.
     func receiveRequestEnd(_ trailers: HTTPHeaders?) {
         guard !completed else { return }
         if mapLocalOverride != nil {
@@ -232,6 +291,7 @@ final class RequestExchange: @unchecked Sendable {
         finishRequestBody()
     }
 
+    /// Stores the accumulated request body on the recorded flow.
     private func finishRequestBody() {
         requestBodyStorage = requestAccumulator.finish()
         requestBodySize = requestBodyStorage?.size ?? 0
@@ -246,6 +306,7 @@ final class RequestExchange: @unchecked Sendable {
 
     // MARK: - Map Local
 
+    /// Answers the request with the Map Local override, honouring its configured delay.
     private func sendMapLocalResponse() {
         guard let override = mapLocalOverride, !completed else { return }
         let delay = max(0, override.delayMilliseconds)
@@ -258,6 +319,8 @@ final class RequestExchange: @unchecked Sendable {
         }
     }
 
+    /// Writes the Map Local response to the client and records the completed flow.
+    /// - Parameter override: The Map Local rule supplying the response.
     private func writeMapLocalResponse(_ override: MapLocalOverride) {
         guard !completed else { return }
         completed = true
@@ -322,6 +385,9 @@ final class RequestExchange: @unchecked Sendable {
 
     // MARK: - Response
 
+    /// Handles the response head from the server, forwarding informational
+    /// responses and starting the final response.
+    /// - Parameter head: The response head received from the server.
     func upstreamResponseHead(_ head: HTTPResponseHead) {
         guard !completed else { return }
         let statusCode = Int(head.status.code)
@@ -370,6 +436,8 @@ final class RequestExchange: @unchecked Sendable {
         }
     }
 
+    /// Records a response body chunk and forwards it to the client.
+    /// - Parameter buffer: The body bytes received from the server.
     func upstreamResponseBody(_ buffer: ByteBuffer) {
         if upgradeSwitched { return }
         guard !completed else { return }
@@ -379,6 +447,8 @@ final class RequestExchange: @unchecked Sendable {
         clientChannel.writeAndFlush(HTTPServerResponsePart.body(.byteBuffer(buffer)), promise: nil)
     }
 
+    /// Ends the response, completes the flow, and closes the upstream connection.
+    /// - Parameter trailers: Trailing headers sent after the body, if any.
     func upstreamResponseEnd(_ trailers: HTTPHeaders?) {
         if upgradeSwitched { return }
         guard !completed else { return }
@@ -391,6 +461,8 @@ final class RequestExchange: @unchecked Sendable {
         closeUpstream()
     }
 
+    /// Marks the exchange complete and records the response and timings on the flow.
+    /// - Parameter responseBody: Storage holding the response body, if any.
     private func complete(responseBody: BodyStorage?) {
         guard !completed else { return }
         completed = true
@@ -430,6 +502,8 @@ final class RequestExchange: @unchecked Sendable {
 
     // MARK: - WebSocket upgrade
 
+    /// Forwards a `101 Switching Protocols` response and switches both pipelines to a raw relay.
+    /// - Parameter head: The upgrade response head received from the server.
     private func handleUpgrade(_ head: HTTPResponseHead) {
         guard !upgradeSwitched, let upstream = upstreamChannel else { return }
         upgradeSwitched = true
@@ -472,6 +546,10 @@ final class RequestExchange: @unchecked Sendable {
 
     // MARK: - TLS
 
+    /// Records the negotiated TLS version and peer certificate details.
+    /// - Parameters:
+    ///   - version: Negotiated TLS version, if known.
+    ///   - peerCertificate: Certificate presented by the server, if any.
     func tlsHandshakeCompleted(version: TLSVersion?, peerCertificate: NIOSSLCertificate?) {
         tlsDuration = Date().timeIntervalSince(tlsStartDate ?? connectStartDate ?? startDate)
         if let version {
@@ -489,10 +567,15 @@ final class RequestExchange: @unchecked Sendable {
         }
     }
 
+    /// Fails the exchange because the TLS handshake did not complete.
+    /// - Parameter error: The handshake error.
     func tlsHandshakeFailed(_ error: Error) {
         failBeforeResponse(.tlsFailure(error.localizedDescription))
     }
 
+    /// Returns a display name for a negotiated TLS version.
+    /// - Parameter version: The negotiated TLS version.
+    /// - Returns: A human-readable version string such as `TLS 1.3`.
     private static func tlsVersionString(_ version: TLSVersion) -> String {
         switch version {
         case .tlsv1: return "TLS 1.0"
@@ -504,6 +587,8 @@ final class RequestExchange: @unchecked Sendable {
 
     // MARK: - Failure
 
+    /// Fails the exchange, classifying the error and recording it on the flow.
+    /// - Parameter error: The error that ended the exchange.
     func fail(error: Error) {
         let proxyError: ProxyError
         if let existing = error as? ProxyError {
@@ -520,6 +605,7 @@ final class RequestExchange: @unchecked Sendable {
         }
     }
 
+    /// Fails the exchange because the client closed its connection.
     func clientDisconnected() {
         guard !completed else { return }
         if responseStarted {
@@ -529,6 +615,7 @@ final class RequestExchange: @unchecked Sendable {
         }
     }
 
+    /// Fails the exchange because the server closed the connection before the response finished.
     func upstreamClosed() {
         if upgradeSwitched { return }
         guard !completed else { return }
@@ -539,6 +626,8 @@ final class RequestExchange: @unchecked Sendable {
         }
     }
 
+    /// Fails the exchange before any response was sent, answering the client with an error page.
+    /// - Parameter error: The proxy error to report.
     private func failBeforeResponse(_ error: ProxyError) {
         guard !completed else { return }
         completed = true
@@ -581,6 +670,8 @@ final class RequestExchange: @unchecked Sendable {
         handler?.exchangeFinished(self)
     }
 
+    /// Fails the exchange after the response head was sent, closing the client connection.
+    /// - Parameter error: The proxy error to report.
     private func failAfterResponseStarted(_ error: ProxyError) {
         guard !completed else { return }
         completed = true
@@ -611,6 +702,7 @@ final class RequestExchange: @unchecked Sendable {
         handler?.exchangeFinished(self)
     }
 
+    /// Closes the upstream connection and clears its state.
     private func closeUpstream() {
         upstreamChannel?.close(promise: nil)
         upstreamChannel = nil

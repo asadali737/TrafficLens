@@ -8,23 +8,35 @@
 import Foundation
 
 public enum SourceSelection: Hashable, Sendable {
+    /// Match every source, live and saved.
     case all
+    /// Match only saved API calls.
     case savedAll
+    /// Match flows sent by the named app.
     case app(String)
+    /// Match flows sent to the given host.
     case domain(String)
 }
 
 public struct FlowFilter: Sendable, Equatable {
     public enum Field: String, CaseIterable, Sendable, Identifiable {
+        /// Search the request URL.
         case url
+        /// Search the request method.
         case method
+        /// Search the response status or flow state.
         case status
+        /// Search request header lines.
         case requestHeader
+        /// Search response header lines.
         case responseHeader
+        /// Search request and response bodies.
         case body
 
+        /// Stable identifier equal to the case's raw value.
         public var id: String { rawValue }
 
+        /// Display title for the field.
         public var title: String {
             switch self {
             case .url: return "URL"
@@ -38,15 +50,23 @@ public struct FlowFilter: Sendable, Equatable {
     }
 
     public enum ContentKind: String, CaseIterable, Sendable, Identifiable {
+        /// Match any content type.
         case all
+        /// Match plain HTTP flows.
         case http
+        /// Match encrypted HTTPS flows.
         case https
+        /// Match JSON content.
         case json
+        /// Match image content.
         case image
+        /// Match content that is neither JSON nor an image.
         case other
 
+        /// Stable identifier equal to the case's raw value.
         public var id: String { rawValue }
 
+        /// Display title for the content kind.
         public var title: String {
             switch self {
             case .all: return "All"
@@ -59,11 +79,21 @@ public struct FlowFilter: Sendable, Equatable {
         }
     }
 
+    /// Search text matched against the selected field.
     public var text: String = ""
+    /// Field the search text is matched against.
     public var field: Field = .url
+    /// Content kind restriction.
     public var contentKind: ContentKind = .all
+    /// Source restriction.
     public var source: SourceSelection = .all
 
+    /// Creates a filter.
+    /// - Parameters:
+    ///   - text: Search text.
+    ///   - field: Field the search text is matched against.
+    ///   - contentKind: Content kind restriction.
+    ///   - source: Source restriction.
     public init(text: String = "", field: Field = .url, contentKind: ContentKind = .all, source: SourceSelection = .all) {
         self.text = text
         self.field = field
@@ -71,16 +101,21 @@ public struct FlowFilter: Sendable, Equatable {
         self.source = source
     }
 
+    /// Whether the filter applies no restrictions.
     public var isEmpty: Bool {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && contentKind == .all
             && source == .all
     }
 
+    /// Whether the flow satisfies the source, content kind, and text conditions.
+    /// - Parameter flow: The flow to test.
+    /// - Returns: `true` when the flow passes all three checks.
     public func matches(_ flow: Flow) -> Bool {
         matchesSource(flow) && matchesKind(flow) && matchesText(flow)
     }
 
+    /// Whether the flow matches the selected source. Saved calls are never matched here; they are shown separately.
     private func matchesSource(_ flow: Flow) -> Bool {
         switch source {
         case .all:
@@ -95,6 +130,7 @@ public struct FlowFilter: Sendable, Equatable {
         }
     }
 
+    /// Whether the flow matches the selected content kind.
     private func matchesKind(_ flow: Flow) -> Bool {
         switch contentKind {
         case .all:
@@ -112,6 +148,7 @@ public struct FlowFilter: Sendable, Equatable {
         }
     }
 
+    /// Whether the search text matches the selected field of the flow.
     private func matchesText(_ flow: Flow) -> Bool {
         let needle = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needle.isEmpty else { return true }

@@ -14,25 +14,51 @@ import FlowStore
 /// Handles a CONNECT request by opening a TCP tunnel to the target. In version 1
 /// this is the path for HTTPS hosts that are not in the SSL Proxying list.
 final class ConnectTunnel: @unchecked Sendable {
+    /// Identifier of the flow recorded for this tunnel, if recording is enabled.
     let flowID: Int?
+    /// Shared proxy context providing configuration, the flow store, and the thread pool.
     let context: ProxyContext
+    /// Channel connected to the proxy client.
     let clientChannel: Channel
+    /// Target host name requested by the client.
     let host: String
+    /// Target port requested by the client.
     let port: Int
+    /// Time at which the CONNECT request was received.
     let startDate: Date
 
+    /// Connection handler that owns this tunnel and receives its lifecycle callbacks.
     private weak var handler: ProxyConnectionHandler?
+    /// Event loop on which all tunnel work runs.
     private let eventLoop: EventLoop
+    /// Byte counters shared with the relay handlers.
     private let stats = RelayStats()
+    /// Channel connected to the origin server once the tunnel is established.
     private var upstreamChannel: Channel?
+    /// Whether the tunnel has already completed or failed.
     private var completed = false
+    /// Time spent resolving the target host, in seconds.
     private var dnsDuration: TimeInterval?
+    /// Time spent establishing the upstream TCP connection, in seconds.
     private var connectDuration: TimeInterval?
+    /// Connection details recorded for the flow.
     private var connectionInfo: ConnectionInfo
+    /// Start time of the DNS lookup, used to measure its duration.
     private var dnsStartDate: Date?
+    /// Start time of the upstream connect attempt, used to measure its duration.
     private var connectStartDate: Date?
+    /// Error from the most recent failed connect attempt, used when all addresses fail.
     private var lastConnectError: Error?
 
+    /// Creates a tunnel for a CONNECT request.
+    /// - Parameters:
+    ///   - context: Shared proxy context.
+    ///   - flowID: Identifier of the flow to record, if any.
+    ///   - clientChannel: Channel connected to the proxy client.
+    ///   - host: Target host name.
+    ///   - port: Target port.
+    ///   - startDate: Time at which the request was received.
+    ///   - handler: Connection handler that owns the tunnel.
     init(
         context: ProxyContext,
         flowID: Int?,
@@ -53,6 +79,7 @@ final class ConnectTunnel: @unchecked Sendable {
         self.connectionInfo = ConnectionInfo(remoteHost: host, remotePort: port)
     }
 
+    /// Resolves the target host and begins connecting to the returned addresses.
     func start() {
         dnsStartDate = Date()
         let host = self.host
@@ -72,6 +99,11 @@ final class ConnectTunnel: @unchecked Sendable {
         }
     }
 
+    /// Attempts to connect to the address at `index`, falling back to the next
+    /// address when the attempt fails.
+    /// - Parameters:
+    ///   - addresses: Resolved addresses to try in order.
+    ///   - index: Index of the address to try.
     private func connect(addresses: [SocketAddress], index: Int) {
         guard index < addresses.count else {
             let error = lastConnectError.map { ProxyError.mapConnectError($0, host: host, port: port) }
@@ -102,6 +134,7 @@ final class ConnectTunnel: @unchecked Sendable {
         }
     }
 
+    /// Sends the `200 Connection Established` response and starts relaying bytes.
     private func sendEstablished() {
         let status = HTTPResponseStatus(statusCode: 200, reasonPhrase: "Connection Established")
         let head = HTTPResponseHead(version: .http1_1, status: status, headers: HTTPHeaders())
@@ -129,6 +162,7 @@ final class ConnectTunnel: @unchecked Sendable {
         }
     }
 
+    /// Marks the tunnel as established and records the completed flow.
     private func completeEstablished() {
         guard !completed else { return }
         completed = true
@@ -162,6 +196,8 @@ final class ConnectTunnel: @unchecked Sendable {
         }
     }
 
+    /// Handles the client closing its connection, failing the tunnel if it is
+    /// not yet established.
     func clientDisconnected() {
         if !completed {
             fail(ProxyError.clientDisconnected)
@@ -169,6 +205,9 @@ final class ConnectTunnel: @unchecked Sendable {
         upstreamChannel?.close(promise: nil)
     }
 
+    /// Reports a failure to the client, records the failed flow, and closes the
+    /// tunnel.
+    /// - Parameter error: The error that caused the failure.
     func fail(_ error: Error) {
         guard !completed else { return }
         completed = true

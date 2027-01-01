@@ -8,12 +8,17 @@
 import Foundation
 import FlowStore
 
+/// How a Map Local rule's pattern is interpreted.
 public enum MapLocalPatternKind: String, Codable, Sendable, CaseIterable, Identifiable {
+    /// Glob matching with `*` and `?`.
     case wildcard
+    /// Regular expression matching.
     case regex
 
+    /// The raw value, used as the identifier.
     public var id: String { rawValue }
 
+    /// Display name shown in the pattern kind picker.
     public var title: String {
         switch self {
         case .wildcard: return "Wildcard"

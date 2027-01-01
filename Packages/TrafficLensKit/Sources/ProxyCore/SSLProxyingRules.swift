@@ -8,14 +8,23 @@
 import Foundation
 import os
 
+/// A single include or exclude rule that decides whether a host is decrypted.
 public struct SSLProxyingRule: Codable, Sendable, Hashable, Identifiable {
+    /// Stable identifier of the rule.
     public var id: UUID
     /// Domain, app name, or wildcard pattern using `*` and `?`.
     public var pattern: String
     /// When true the pattern matches the client app name instead of the host.
     public var isApp: Bool
+    /// Whether the rule takes part in matching.
     public var isEnabled: Bool
 
+    /// Creates a rule.
+    /// - Parameters:
+    ///   - id: Stable identifier of the rule.
+    ///   - pattern: Domain, app name, or wildcard pattern.
+    ///   - isApp: Whether the pattern matches the client app name instead of the host.
+    ///   - isEnabled: Whether the rule takes part in matching.
     public init(id: UUID = UUID(), pattern: String, isApp: Bool = false, isEnabled: Bool = true) {
         self.id = id
         self.pattern = pattern
@@ -29,17 +38,27 @@ public struct SSLProxyingRule: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// The full set of SSL Proxying rules and the master switch.
 public struct SSLProxyingConfiguration: Codable, Sendable, Equatable {
+    /// Whether SSL Proxying is active at all.
     public var isEnabled: Bool
+    /// Rules that allow decryption when they match.
     public var include: [SSLProxyingRule]
+    /// Rules that prevent decryption when they match.
     public var exclude: [SSLProxyingRule]
 
+    /// Creates a configuration.
+    /// - Parameters:
+    ///   - isEnabled: Whether SSL Proxying is active at all.
+    ///   - include: Rules that allow decryption when they match.
+    ///   - exclude: Rules that prevent decryption when they match.
     public init(isEnabled: Bool = true, include: [SSLProxyingRule] = [], exclude: [SSLProxyingRule] = []) {
         self.isEnabled = isEnabled
         self.include = include
         self.exclude = exclude
     }
 
+    /// Whether any enabled rule matches on the client app name.
     public var hasAppRules: Bool {
         include.contains { $0.isApp && $0.isEnabled } || exclude.contains { $0.isApp && $0.isEnabled }
     }
@@ -55,6 +74,9 @@ public struct SSLProxyingConfiguration: Codable, Sendable, Equatable {
         return copy
     }
 
+    /// Removes duplicate rules from one list, keeping the first occurrence.
+    /// - Parameter rules: Rules to deduplicate.
+    /// - Returns: Rules with duplicate patterns removed.
     private static func deduplicated(_ rules: [SSLProxyingRule]) -> [SSLProxyingRule] {
         var seen = Set<String>()
         var result: [SSLProxyingRule] = []
@@ -68,8 +90,14 @@ public struct SSLProxyingConfiguration: Codable, Sendable, Equatable {
     }
 }
 
+/// Matches hosts and client apps against SSL Proxying rules.
 public enum SSLProxyingMatcher {
     /// Exclude wins over include. Nothing is decrypted until an include rule matches.
+    /// - Parameters:
+    ///   - host: Target host name of the connection.
+    ///   - clientApp: Name of the app that opened the connection.
+    ///   - configuration: Rules and master switch to evaluate.
+    /// - Returns: `true` when the connection should be decrypted.
     public static func shouldDecrypt(host: String, clientApp: String, configuration: SSLProxyingConfiguration) -> Bool {
         guard configuration.isEnabled else { return false }
         if configuration.exclude.contains(where: { matches(rule: $0, host: host, clientApp: clientApp) }) {
@@ -78,6 +106,12 @@ public enum SSLProxyingMatcher {
         return configuration.include.contains(where: { matches(rule: $0, host: host, clientApp: clientApp) })
     }
 
+    /// Tests a single rule against a host and client app.
+    /// - Parameters:
+    ///   - rule: The rule to evaluate.
+    ///   - host: Target host name of the connection.
+    ///   - clientApp: Name of the app that opened the connection.
+    /// - Returns: `true` when the rule matches.
     public static func matches(rule: SSLProxyingRule, host: String, clientApp: String) -> Bool {
         guard rule.isEnabled else { return false }
         let pattern = rule.pattern.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -93,6 +127,11 @@ public enum SSLProxyingMatcher {
         return value == pattern || value.hasSuffix("." + pattern)
     }
 
+    /// Matches a value against a pattern supporting `*` and `?` wildcards.
+    /// - Parameters:
+    ///   - pattern: Lowercased pattern containing wildcards.
+    ///   - value: Lowercased value to test.
+    /// - Returns: `true` when the whole value matches the pattern.
     static func globMatch(pattern: String, value: String) -> Bool {
         let patternChars = Array(pattern)
         let valueChars = Array(value)
@@ -121,21 +160,33 @@ public enum SSLProxyingMatcher {
 /// Thread-safe holder for the SSL Proxying rules. The proxy reads it on every
 /// CONNECT; the UI edits it and saves it to disk.
 public final class SSLProxyingRulesStore: @unchecked Sendable {
+    /// Lock protecting the current configuration.
     private let state = OSAllocatedUnfairLock(initialState: SSLProxyingConfiguration())
 
+    /// Creates a store holding the given configuration.
+    /// - Parameter configuration: Initial rules and master switch.
     public init(configuration: SSLProxyingConfiguration = SSLProxyingConfiguration()) {
         state.withLock { $0 = configuration }
     }
 
+    /// The current rules and master switch.
     public var configuration: SSLProxyingConfiguration {
         get { state.withLock { $0 } }
         set { state.withLock { $0 = newValue } }
     }
 
+    /// Decides whether a connection should be decrypted using the current rules.
+    /// - Parameters:
+    ///   - host: Target host name of the connection.
+    ///   - clientApp: Name of the app that opened the connection.
+    /// - Returns: `true` when the connection should be decrypted.
     public func shouldDecrypt(host: String, clientApp: String) -> Bool {
         SSLProxyingMatcher.shouldDecrypt(host: host, clientApp: clientApp, configuration: configuration)
     }
 
+    /// Loads rules from a JSON file, replacing the current configuration.
+    /// Duplicate rules are removed and the cleaned file is written back.
+    /// - Parameter url: Location of the configuration file.
     public func load(from url: URL) {
         guard let data = try? Data(contentsOf: url),
               let configuration = try? JSONDecoder().decode(SSLProxyingConfiguration.self, from: data) else {
@@ -148,6 +199,9 @@ public final class SSLProxyingRulesStore: @unchecked Sendable {
         }
     }
 
+    /// Writes the current configuration to a JSON file, creating its directory
+    /// when needed.
+    /// - Parameter url: Location of the configuration file.
     public func save(to url: URL) {
         let configuration = self.configuration
         let directory = url.deletingLastPathComponent()

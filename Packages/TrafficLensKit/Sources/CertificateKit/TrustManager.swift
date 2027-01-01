@@ -10,10 +10,15 @@ import Security
 
 /// Reads and changes macOS trust settings for the TrafficLens root CA.
 public final class TrustManager: @unchecked Sendable {
+    /// Process-wide shared trust manager.
     public static let shared = TrustManager()
 
+    /// Creates a trust manager.
     public init() {}
 
+    /// Determines the installation and trust state of a root CA.
+    /// - Parameter info: Certificate metadata, or `nil` when no CA exists.
+    /// - Returns: The current status of the certificate.
     public func status(for info: CertificateInfo?) -> CertificateStatus {
         guard let info else { return .notCreated }
         if info.isExpired { return .expired }
@@ -96,6 +101,10 @@ public final class TrustManager: @unchecked Sendable {
 
     // MARK: - Helpers
 
+    /// Writes a PEM certificate to a uniquely named temporary file.
+    /// - Parameter pem: PEM-encoded certificate text.
+    /// - Returns: URL of the written file.
+    /// - Throws: An error when the file cannot be created or written.
     private func writeTemporaryPEM(_ pem: String) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("TrafficLens", isDirectory: true)
@@ -105,11 +114,18 @@ public final class TrustManager: @unchecked Sendable {
         return url
     }
 
+    /// Returns the path of the current user's login keychain file.
+    /// - Returns: Absolute path to `login.keychain-db`.
     private func loginKeychainPath() -> String {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return "\(home)/Library/Keychains/login.keychain-db"
     }
 
+    /// Runs a `security` command with administrator privileges through `osascript`.
+    /// - Parameters:
+    ///   - command: Shell command to run, without the file path argument.
+    ///   - path: Path appended to the command as a quoted argument.
+    /// - Throws: `.userCancelled` when the prompt is dismissed, or `.trustCommandFailed` on other failures.
     private func runWithAdministratorPrivileges(command: String, path: String) async throws {
         let escapedPath = path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         let script = "do shell script \"\(command)\" & quoted form of \"\(escapedPath)\" with administrator privileges"

@@ -14,8 +14,11 @@ import FlowStore
 /// Context for a connection that was decrypted with a generated host
 /// certificate. The client speaks HTTP/1.1 over TLS to the proxy.
 struct MITMContext: Sendable {
+    /// Host the client believes it is talking to.
     var host: String
+    /// Port the client believes it is talking to.
     var port: Int
+    /// Name of the app that opened the connection.
     var clientApp: String
 }
 
@@ -23,24 +26,41 @@ struct MITMContext: Sendable {
 /// terminates TLS for decrypted HTTPS, and switches the pipeline to a raw relay
 /// for CONNECT and WebSocket upgrades.
 final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandler, @unchecked Sendable {
+    /// Inbound message type handled by this handler.
     typealias InboundIn = HTTPServerRequestPart
+    /// Outbound message type written by this handler.
     typealias OutboundOut = HTTPServerResponsePart
 
+    /// Shared proxy services and configuration.
     private let context: ProxyContext
+    /// Decryption context when the connection was intercepted with a generated certificate.
     private let mitm: MITMContext?
+    /// Channel connected to the client.
     private var clientChannel: Channel?
+    /// Active request exchange, if one is in progress.
     private var exchange: RequestExchange?
+    /// Active CONNECT tunnel, if one is in progress.
     private var tunnel: ConnectTunnel?
 
+    /// Creates a handler for one client connection.
+    /// - Parameters:
+    ///   - context: Shared proxy services and configuration.
+    ///   - mitm: Decryption context for an intercepted connection, or `nil` for a plain connection.
     init(context: ProxyContext, mitm: MITMContext? = nil) {
         self.context = context
         self.mitm = mitm
     }
 
+    /// Captures the client channel when the handler is added to the pipeline.
+    /// - Parameter context: The handler context for this handler.
     func handlerAdded(context: ChannelHandlerContext) {
         clientChannel = context.channel
     }
 
+    /// Routes each inbound HTTP part to the active exchange.
+    /// - Parameters:
+    ///   - context: The handler context for this handler.
+    ///   - data: The inbound request part.
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
         let part = unwrapInboundIn(data)
         switch part {
@@ -53,6 +73,8 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         }
     }
 
+    /// Notifies the active exchange or tunnel that the client disconnected.
+    /// - Parameter context: The handler context for this handler.
     func channelInactive(context: ChannelHandlerContext) {
         exchange?.clientDisconnected()
         tunnel?.clientDisconnected()
@@ -60,6 +82,10 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         tunnel = nil
     }
 
+    /// Fails the active exchange or tunnel and closes the client connection.
+    /// - Parameters:
+    ///   - context: The handler context for this handler.
+    ///   - error: The error that occurred in the pipeline.
     func errorCaught(context: ChannelHandlerContext, error: Error) {
         exchange?.fail(error: error)
         tunnel?.fail(error)
@@ -68,6 +94,10 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
 
     // MARK: - Requests
 
+    /// Dispatches a request head to CONNECT or plain request handling.
+    /// - Parameters:
+    ///   - head: The request head received from the client.
+    ///   - ctx: The handler context for this handler.
     private func handleHead(_ head: HTTPRequestHead, context ctx: ChannelHandlerContext) {
         if exchange != nil || tunnel != nil {
             sendError(
@@ -85,6 +115,10 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         }
     }
 
+    /// Validates a plain HTTP request, records it, and starts an exchange.
+    /// - Parameters:
+    ///   - head: The request head received from the client.
+    ///   - ctx: The handler context for this handler.
     private func handleRequest(_ head: HTTPRequestHead, context ctx: ChannelHandlerContext) {
         let channel = ctx.channel
         let startDate = Date()
@@ -172,6 +206,10 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
 
     // MARK: - CONNECT
 
+    /// Validates a CONNECT request and decides between decryption and tunnelling.
+    /// - Parameters:
+    ///   - head: The CONNECT request head received from the client.
+    ///   - ctx: The handler context for this handler.
     private func handleConnect(_ head: HTTPRequestHead, context ctx: ChannelHandlerContext) {
         let channel = ctx.channel
         let startDate = Date()
@@ -208,6 +246,14 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         }
     }
 
+    /// Records the CONNECT flow and starts an opaque tunnel to the server.
+    /// - Parameters:
+    ///   - head: The CONNECT request head received from the client.
+    ///   - host: Target host from the CONNECT authority.
+    ///   - port: Target port from the CONNECT authority.
+    ///   - clientApp: Name of the app that opened the connection.
+    ///   - startDate: Time the CONNECT request was received.
+    ///   - channel: Channel connected to the client.
     private func startTunnel(head: HTTPRequestHead, host: String, port: Int, clientApp: String, startDate: Date, channel: Channel) {
         let headers = HTTPUtilities.headerFields(from: head.headers)
         let request = RecordedRequest(
@@ -239,6 +285,13 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         tunnel.start()
     }
 
+    /// Accepts the CONNECT request and switches the pipeline to TLS interception.
+    /// - Parameters:
+    ///   - head: The CONNECT request head received from the client.
+    ///   - host: Target host from the CONNECT authority.
+    ///   - port: Target port from the CONNECT authority.
+    ///   - clientApp: Name of the app that opened the connection.
+    ///   - channel: Channel connected to the client.
     private func handleMITMConnect(head: HTTPRequestHead, host: String, port: Int, clientApp: String, channel: Channel) {
         let status = HTTPResponseStatus(statusCode: 200, reasonPhrase: "Connection Established")
         let responseHead = HTTPResponseHead(version: .http1_1, status: status, headers: HTTPHeaders())
@@ -251,6 +304,12 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         }
     }
 
+    /// Replaces the HTTP handlers with a TLS server handler and a fresh handler for the decrypted connection.
+    /// - Parameters:
+    ///   - host: Host the client believes it is talking to.
+    ///   - port: Port the client believes it is talking to.
+    ///   - clientApp: Name of the app that opened the connection.
+    ///   - channel: Channel connected to the client.
     private func switchToMITM(host: String, port: Int, clientApp: String, channel: Channel) {
         do {
             let sslContext = try context.serverSSLContext(for: host)
@@ -286,6 +345,12 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         }
     }
 
+    /// Records a failed decryption setup as a failed flow.
+    /// - Parameters:
+    ///   - host: Host the client believes it is talking to.
+    ///   - port: Port the client believes it is talking to.
+    ///   - clientApp: Name of the app that opened the connection.
+    ///   - error: The error that prevented decryption.
     private func recordMITMFailure(host: String, port: Int, clientApp: String, error: Error) {
         guard context.isRecording else { return }
         let message = "Could not decrypt HTTPS for \(host):\(port): \(error.localizedDescription)"
@@ -316,6 +381,9 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
 
     // MARK: - Client app
 
+    /// Looks up the client app from the resolver cache.
+    /// - Parameter channel: Channel connected to the client.
+    /// - Returns: The cached app name, or `"Unknown"` with a flag indicating resolution is still needed.
     private func resolveClientApp(channel: Channel) -> (name: String, needsResolution: Bool) {
         guard let localPort = channel.remoteAddress?.port, localPort > 0, localPort <= 65535 else {
             return ("Unknown", false)
