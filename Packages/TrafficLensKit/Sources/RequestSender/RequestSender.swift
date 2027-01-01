@@ -154,7 +154,7 @@ public final class RequestSender: @unchecked Sendable {
                 bytesSent: 0,
                 bytesReceived: 0
             )
-            return store.flow(id: flowID)!
+            return flowOrFallback(id: flowID, request: prepared.recordedRequest, error: message)
         }
         let dnsDuration = Date().timeIntervalSince(dnsStart)
 
@@ -190,7 +190,7 @@ public final class RequestSender: @unchecked Sendable {
             bytesSent: 0,
             bytesReceived: 0
         )
-        return store.flow(id: flowID)!
+        return flowOrFallback(id: flowID, request: prepared.recordedRequest, error: message)
     }
 
     /// Connects to one address, writes the request and waits for the response.
@@ -315,7 +315,7 @@ public final class RequestSender: @unchecked Sendable {
                 bytesReceived: bytesReceived
             )
             try? await channel.close().get()
-            return store.flow(id: flowID)!
+            return flowOrFallback(id: flowID, request: prepared.recordedRequest, error: "")
         } catch {
             let message = (error as? ProxyError)?.errorDescription ?? error.localizedDescription
             store.failFlow(
@@ -334,7 +334,7 @@ public final class RequestSender: @unchecked Sendable {
                 bytesReceived: 0
             )
             try? await channel.close().get()
-            return store.flow(id: flowID)!
+            return flowOrFallback(id: flowID, request: prepared.recordedRequest, error: message)
         }
     }
 
@@ -386,7 +386,19 @@ public final class RequestSender: @unchecked Sendable {
                 flow.state = .failed
             }
         }
-        return store.flow(id: flowID)!
+        return flowOrFallback(id: flowID, request: prepared.recordedRequest, error: local.errorMessage ?? "")
+    }
+
+    /// Returns the flow for `flowID`, or a fallback failed flow when the store
+    /// no longer holds it (e.g. after a concurrent clear).
+    private func flowOrFallback(id flowID: Int, request: RecordedRequest, error: String) -> Flow {
+        store.flow(id: flowID) ?? Flow(
+            id: flowID, clientApp: "TrafficLens", state: .failed,
+            error: error.isEmpty ? "The flow was removed before the response was recorded." : error,
+            transport: .http, request: request,
+            timing: FlowTiming(start: Date(), end: Date()),
+            connection: ConnectionInfo(), bytesSent: 0, bytesReceived: 0
+        )
     }
 }
 

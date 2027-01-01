@@ -139,7 +139,8 @@ public struct KeychainStore: Sendable {
         guard status == errSecSuccess, let item else {
             throw CertificateKitError.keychain(status, "Could not read the private key")
         }
-        return (item as! SecKey)
+        let secKey = item as! SecKey
+        return secKey
     }
 
     /// Deletes a private key by its application tag.
@@ -209,7 +210,8 @@ public struct KeychainStore: Sendable {
         guard status == errSecSuccess, let item else {
             throw CertificateKitError.keychain(status, "Could not read the certificate")
         }
-        return (item as! SecCertificate)
+        let cert = item as! SecCertificate
+        return cert
     }
 
     /// Deletes a certificate by its label.

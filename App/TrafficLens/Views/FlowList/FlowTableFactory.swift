@@ -9,6 +9,7 @@ import AppKit
 
 /// Builds the scroll view + table pair used by both flow lists so they stay
 /// visually identical.
+@MainActor
 enum FlowTableFactory {
     /// Creates a scroll view wrapping a configured table view.
     /// - Parameters:
