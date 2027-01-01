@@ -13,7 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// - Parameter sender: Application requesting termination.
     /// - Returns: `.terminateNow` when quitting is allowed, otherwise `.terminateCancel`.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard AppPreferences.confirmQuit else { return .terminateNow }
+        // Test hosts must exit without a modal prompt.
+        let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil
+        guard !isRunningTests, AppPreferences.confirmQuit else { return .terminateNow }
 
         let alert = NSAlert()
         alert.messageText = "Quit TrafficLens?"

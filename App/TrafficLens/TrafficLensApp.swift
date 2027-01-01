@@ -22,6 +22,8 @@ struct TrafficLensApp: App {
             MainWindow()
                 .environment(model)
                 .task {
+                    // Hosted unit tests must not start the proxy or shell out to networksetup.
+                    guard ProcessInfo.processInfo.environment["XCTestBundlePath"] == nil else { return }
                     await model.start()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
