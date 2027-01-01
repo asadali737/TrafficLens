@@ -1,3 +1,10 @@
+//
+//  SimulatorService.swift
+//  SimulatorKit
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 
 public struct SimulatorDevice: Sendable, Hashable, Identifiable {

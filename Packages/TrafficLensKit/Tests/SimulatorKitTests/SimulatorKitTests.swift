@@ -1,3 +1,10 @@
+//
+//  SimulatorKitTests.swift
+//  SimulatorKitTests
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import XCTest
 import os
 @testable import SimulatorKit

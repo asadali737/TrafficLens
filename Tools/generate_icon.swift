@@ -1,3 +1,10 @@
+//
+//  generate_icon.swift
+//  TrafficLens
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import AppKit
 import Foundation
 

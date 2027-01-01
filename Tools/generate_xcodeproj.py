@@ -16,7 +16,7 @@ APP_DIR = os.path.join(ROOT, "App", "TrafficLens")
 
 
 def discover_sources() -> list[str]:
-    """Every Swift file in the app target, grouped root → Support → Views."""
+    """Every Swift file in the app target, grouped root → Support → Views/<group>."""
     sources = []
     for name in sorted(os.listdir(APP_DIR)):
         if name.endswith(".swift"):
@@ -25,10 +25,24 @@ def discover_sources() -> list[str]:
         directory = os.path.join(APP_DIR, folder)
         if not os.path.isdir(directory):
             continue
-        for name in sorted(os.listdir(directory)):
-            if name.endswith(".swift"):
-                sources.append(f"{folder}/{name}")
+        for root, dirs, files in os.walk(directory):
+            dirs.sort()
+            for name in sorted(files):
+                if name.endswith(".swift"):
+                    relative = os.path.relpath(os.path.join(root, name), APP_DIR)
+                    sources.append(relative.replace(os.sep, "/"))
     return sources
+
+
+def view_groups() -> list[str]:
+    """Subfolders of Views, in display order."""
+    directory = os.path.join(APP_DIR, "Views")
+    if not os.path.isdir(directory):
+        return []
+    return sorted(
+        name for name in os.listdir(directory)
+        if os.path.isdir(os.path.join(directory, name))
+    )
 
 
 APP_SOURCES = discover_sources()
@@ -220,13 +234,29 @@ def main() -> None:
     lines.append("\t\t\tisa = PBXGroup;")
     lines.append("\t\t\tchildren = (")
     for path in APP_SOURCES:
-        if path.startswith("Views/"):
+        if path.startswith("Views/") and path.count("/") == 1:
             name = os.path.basename(path)
             lines.append(f"\t\t\t\t{file_ref_id(path)} /* {name} */,")
+    for group in view_groups():
+        lines.append(f"\t\t\t\t{uid('group:views:' + group)} /* {group} */,")
     lines.append("\t\t\t);")
     lines.append("\t\t\tpath = Views;")
     lines.append("\t\t\tsourceTree = \"<group>\";")
     lines.append("\t\t};")
+
+    for group in view_groups():
+        group_id = uid("group:views:" + group)
+        lines.append(f"\t\t{group_id} /* {group} */ = {{")
+        lines.append("\t\t\tisa = PBXGroup;")
+        lines.append("\t\t\tchildren = (")
+        for path in APP_SOURCES:
+            if path.startswith(f"Views/{group}/"):
+                name = os.path.basename(path)
+                lines.append(f"\t\t\t\t{file_ref_id(path)} /* {name} */,")
+        lines.append("\t\t\t);")
+        lines.append(f"\t\t\tpath = {group};")
+        lines.append("\t\t\tsourceTree = \"<group>\";")
+        lines.append("\t\t};")
 
     lines.append(f"\t\t{products_group_id} /* Products */ = {{")
     lines.append("\t\t\tisa = PBXGroup;")

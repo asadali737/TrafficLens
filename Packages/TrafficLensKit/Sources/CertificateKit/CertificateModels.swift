@@ -1,3 +1,10 @@
+//
+//  CertificateModels.swift
+//  CertificateKit
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 
 public struct CertificateInfo: Sendable, Equatable {

@@ -1,3 +1,10 @@
+//
+//  MapLocalProviding.swift
+//  FlowStore
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 
 /// A response produced by Map Local instead of contacting the server.

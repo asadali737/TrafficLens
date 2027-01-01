@@ -1,3 +1,10 @@
+//
+//  BodyStorage.swift
+//  FlowStore
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 
 /// Where a captured body lives. Small bodies stay in memory, bodies over the

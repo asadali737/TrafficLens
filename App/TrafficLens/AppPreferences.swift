@@ -1,3 +1,10 @@
+//
+//  AppPreferences.swift
+//  TrafficLens
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 
 /// User options that can be reset from the app menu.

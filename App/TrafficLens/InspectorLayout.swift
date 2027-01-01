@@ -1,3 +1,10 @@
+//
+//  InspectorLayout.swift
+//  TrafficLens
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 
 enum InspectorLayout: String, CaseIterable, Identifiable {
     case horizontal

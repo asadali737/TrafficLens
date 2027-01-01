@@ -1,3 +1,10 @@
+//
+//  SimulatorResult.swift
+//  TrafficLens
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 
 /// Outcome of a Simulator certificate install or reboot, shown per device.
