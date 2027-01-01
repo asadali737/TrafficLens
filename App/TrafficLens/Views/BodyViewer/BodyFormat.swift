@@ -40,16 +40,16 @@ enum BodyFormat: Equatable {
         if !data.isEmpty, !data.contains(0), looksLikeJSON(data, containersOnly: data.count > 1_000_000) {
             if data.count > 1_000_000 || JSONParser.parseLossy(data) != nil { return .json }
         }
-        if type.hasPrefix("image/") { return .image }
-        if data.isEmpty { return .text }
-        if data.contains(0) { return .binary }
         if type.contains("xml") { return .xml }
         if type.contains("html") { return .html }
         if type.contains("x-www-form-urlencoded") { return .form }
         if type.contains("multipart/form-data") { return .multipart }
+        if type.hasPrefix("image/") { return .image }
         if type.hasPrefix("text/") || type.contains("javascript") || type.contains("css") || type.contains("graphql") {
             return .text
         }
+        if data.isEmpty { return .text }
+        if data.contains(0) { return .binary }
         if String(data: data, encoding: .utf8) != nil { return .text }
         return .binary
     }

@@ -23,7 +23,6 @@ struct JSONTreeView: View {
                 }
             }
             .listStyle(.plain)
-            .id(data)
         } else {
             ContentUnavailableView("Invalid JSON", systemImage: "exclamationmark.triangle")
         }
@@ -60,8 +59,10 @@ private struct JSONTreeRow: View {
             if let key = node.key {
                 Text(key)
                     .foregroundStyle(theme.swiftUIColor(for: node.keyKind ?? .key, isDark: isDark))
-                Text(":")
-                    .foregroundStyle(theme.swiftUIColor(for: .punctuation, isDark: isDark))
+                if node.keyKind == .key {
+                    Text(":")
+                        .foregroundStyle(theme.swiftUIColor(for: .punctuation, isDark: isDark))
+                }
             }
             if let value = node.value {
                 Text(value)

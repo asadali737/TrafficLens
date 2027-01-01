@@ -150,7 +150,9 @@ struct TextViewRepresentable: NSViewRepresentable {
         /// Task tokenizing the text off the main thread.
         private var tokenizeTask: Task<[SyntaxToken], Never>?
         /// Task tokenizing a visible slice of a large body.
-        private var largeTask: Task<([SyntaxToken], Bool?), Never>?
+        private var largeTask: Task<([SyntaxToken], Bool?, [UInt16]?), Never>?
+        /// Cached UTF-16 code units of the highlighted text for large bodies.
+        private var utf16Units: [UInt16]?
         /// Tokens produced for the highlighted text.
         private var tokens: [SyntaxToken] = []
         /// Range of the text covered by `tokens`.
@@ -247,6 +249,7 @@ struct TextViewRepresentable: NSViewRepresentable {
             tokenizedRange = nil
             pendingRange = nil
             rawBodyIsJSON = nil
+            utf16Units = nil
             if let textView {
                 clearColors(in: textView)
             } else {
@@ -262,7 +265,7 @@ struct TextViewRepresentable: NSViewRepresentable {
         ///   - highlighting: Highlighting mode to apply.
         func applyHighlighting(to textView: NSTextView, text: String, highlighting: SyntaxHighlighting) {
             guard highlighting != .none else {
-                clearColors(in: textView)
+                if paintedRange != nil { clearColors(in: textView) }
                 return
             }
             let isDark = isDarkAppearance(textView)
@@ -345,12 +348,13 @@ struct TextViewRepresentable: NSViewRepresentable {
             if !force, pendingRange == padded, appliedDarkAppearance == isDark { return }
             pendingRange = padded
             let cachedBodyIsJSON = rawBodyIsJSON
+            let cachedUnits = utf16Units
             largeTask?.cancel()
             let task = Task.detached(priority: .userInitiated) {
-                let units = Array(text.utf16)
-                let bodyIsJSON = mode == .rawHTTP ? (cachedBodyIsJSON ?? RawHTTPTokenizer.bodyIsJSON(text)) : nil
+                let units = cachedUnits ?? Array(text.utf16)
+                let bodyIsJSON = mode == .rawHTTP ? (cachedBodyIsJSON ?? RawHTTPTokenizer.bodyIsJSON(units: units)) : nil
                 let tokens = Self.tokenize(units: units, range: padded, highlighting: mode, bodyIsJSON: bodyIsJSON)
-                return (tokens, bodyIsJSON)
+                return (tokens, bodyIsJSON, cachedUnits == nil ? units : nil)
             }
             largeTask = task
             Task { @MainActor [weak self, weak textView] in
@@ -360,6 +364,7 @@ struct TextViewRepresentable: NSViewRepresentable {
                     return
                 }
                 self.pendingRange = nil
+                if let units = result.2 { self.utf16Units = units }
                 self.rawBodyIsJSON = result.1
                 self.tokens = result.0
                 self.tokenizedRange = padded
@@ -415,8 +420,9 @@ struct TextViewRepresentable: NSViewRepresentable {
                 layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: clamped)
             }
             let theme = SyntaxTheme.shared
+            let colors = Dictionary(uniqueKeysWithValues: SyntaxTokenKind.allCases.map { ($0, theme.appKitColor(for: $0, isDark: isDark)) })
             for token in tokens where token.range.location + token.range.length <= length {
-                let color = theme.appKitColor(for: token.kind, isDark: isDark)
+                guard let color = colors[token.kind] else { continue }
                 layoutManager.addTemporaryAttribute(.foregroundColor, value: color, forCharacterRange: token.range)
             }
             paintedRange = targetRange
@@ -430,7 +436,12 @@ struct TextViewRepresentable: NSViewRepresentable {
         private func clearColors(in textView: NSTextView) {
             guard let layoutManager = textView.layoutManager else { return }
             let length = textView.textStorage?.length ?? 0
-            layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: length))
+            if let paintedRange, paintedRange.location < length {
+                let clamped = NSRange(location: paintedRange.location, length: min(paintedRange.length, length - paintedRange.location))
+                if clamped.length > 0 {
+                    layoutManager.removeTemporaryAttribute(.foregroundColor, forCharacterRange: clamped)
+                }
+            }
             paintedRange = nil
         }
 

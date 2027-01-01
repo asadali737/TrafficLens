@@ -27,7 +27,13 @@ public enum RawHTTPTokenizer {
     /// - Parameter text: Raw request or response text.
     /// - Returns: `true` when the body should use JSON token colors.
     public static func bodyIsJSON(_ text: String) -> Bool {
-        let units = Array(text.utf16)
+        bodyIsJSON(units: Array(text.utf16))
+    }
+
+    /// Whether the body of a raw HTTP message should be tokenized as JSON.
+    /// - Parameter units: UTF-16 code units of the raw request or response text.
+    /// - Returns: `true` when the body should use JSON token colors.
+    public static func bodyIsJSON(units: [UInt16]) -> Bool {
         let count = units.count
         guard count > 0 else { return false }
         let firstLine = lineRange(units: units, from: 0)
@@ -283,7 +289,7 @@ public enum RawHTTPTokenizer {
             let reasonStart = parts[2].location
             let reasonEnd = range.location + range.length
             if reasonEnd > reasonStart {
-                tokens.append(SyntaxToken(range: NSRange(location: reasonStart, length: reasonEnd - reasonStart), kind: .number))
+                tokens.append(SyntaxToken(range: NSRange(location: reasonStart, length: reasonEnd - reasonStart), kind: .string))
             }
         }
         return tokens

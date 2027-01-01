@@ -217,7 +217,7 @@ final class SyntaxKitTests: XCTestCase {
         let ns = text as NSString
         XCTAssertEqual(kind(at: ns.range(of: "HTTP/1.1").location, in: tokens), .boolean)
         XCTAssertEqual(kind(at: ns.range(of: "404").location, in: tokens), .number)
-        XCTAssertEqual(kind(at: ns.range(of: "Not Found").location, in: tokens), .number)
+        XCTAssertEqual(kind(at: ns.range(of: "Not Found").location, in: tokens), .string)
         XCTAssertEqual(kind(at: ns.range(of: "Content-Type").location, in: tokens), .key)
         XCTAssertEqual(kind(at: ns.range(of: "text/plain").location, in: tokens), .string)
         XCTAssertNil(kind(at: ns.range(of: "missing").location, in: tokens))
@@ -231,6 +231,19 @@ final class SyntaxKitTests: XCTestCase {
         let bodyRange = ns.range(of: "{\"a\":1}")
         XCTAssertEqual(kind(at: bodyRange.location + 1, in: tokens), .key)
         XCTAssertEqual(kind(at: bodyRange.location + 5, in: tokens), .number)
+    }
+
+    /// Verifies the UTF-16 overload agrees with the string overload.
+    func testRawHTTPBodyIsJSONUnitsMatchesString() {
+        let samples = [
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"a\":1}",
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n{\"a\":1}",
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nplain text",
+            "GET / HTTP/1.1\r\nHost: example.com\r\n\r\n",
+        ]
+        for text in samples {
+            XCTAssertEqual(RawHTTPTokenizer.bodyIsJSON(units: Array(text.utf16)), RawHTTPTokenizer.bodyIsJSON(text), text)
+        }
     }
 
     /// Verifies slice tokenization matches full tokenization for a visible range.
