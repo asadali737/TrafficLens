@@ -20,14 +20,63 @@
                ReferencedContainer = "container:TrafficLens.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "45C9427E16211440138E160A"
+               BuildableName = "TrafficLensTests.xctest"
+               BlueprintName = "TrafficLensTests"
+               ReferencedContainer = "container:TrafficLens.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "5D72A59A71DE180937208593"
+               BuildableName = "TrafficLensUITests.xctest"
+               BlueprintName = "TrafficLensUITests"
+               ReferencedContainer = "container:TrafficLens.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
-      shouldUseLaunchSchemeArgsEnv = "YES">
+      shouldUseLaunchSchemeArgsEnv = "YES"
+      codeCoverageEnabled = "YES">
       <Testables>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "45C9427E16211440138E160A"
+               BuildableName = "TrafficLensTests.xctest"
+               BlueprintName = "TrafficLensTests"
+               ReferencedContainer = "container:TrafficLens.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "5D72A59A71DE180937208593"
+               BuildableName = "TrafficLensUITests.xctest"
+               BlueprintName = "TrafficLensUITests"
+               ReferencedContainer = "container:TrafficLens.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

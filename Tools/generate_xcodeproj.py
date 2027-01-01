@@ -13,6 +13,8 @@ PROJECT_DIR = os.path.join(ROOT, "TrafficLens.xcodeproj")
 PBXPROJ = os.path.join(PROJECT_DIR, "project.pbxproj")
 
 APP_DIR = os.path.join(ROOT, "App", "TrafficLens")
+TESTS_DIR = os.path.join(ROOT, "App", "TrafficLensTests")
+UITESTS_DIR = os.path.join(ROOT, "App", "TrafficLensUITests")
 
 
 def discover_sources() -> list[str]:
@@ -47,6 +49,17 @@ def view_groups() -> list[str]:
 
 APP_SOURCES = discover_sources()
 
+
+def discover_test_sources(directory: str) -> list[str]:
+    """Every Swift file in a test target folder."""
+    if not os.path.isdir(directory):
+        return []
+    return sorted(name for name in os.listdir(directory) if name.endswith(".swift"))
+
+
+UNIT_TEST_SOURCES = discover_test_sources(TESTS_DIR)
+UI_TEST_SOURCES = discover_test_sources(UITESTS_DIR)
+
 RESOURCES = ["Assets.xcassets"]
 OTHER_FILES = ["Info.plist", "TrafficLens.entitlements"]
 
@@ -64,6 +77,14 @@ def build_file_id(path: str) -> str:
 
 def file_ref_id(path: str) -> str:
     return uid("fileref:" + path)
+
+
+def test_build_file_id(target: str, path: str) -> str:
+    return uid(f"buildfile:{target}:{path}")
+
+
+def test_file_ref_id(target: str, path: str) -> str:
+    return uid(f"fileref:{target}:{path}")
 
 
 def main() -> None:
@@ -99,6 +120,28 @@ def main() -> None:
     simulatorkit_build_id = uid("buildfile:SimulatorKit")
     requestsender_build_id = uid("buildfile:RequestSender")
     ruleengine_build_id = uid("buildfile:RuleEngine")
+    unit_target_id = uid("target:TrafficLensTests")
+    ui_target_id = uid("target:TrafficLensUITests")
+    unit_product_ref_id = uid("product:TrafficLensTests.xctest")
+    ui_product_ref_id = uid("product:TrafficLensUITests.xctest")
+    unit_sources_phase_id = uid("phase:TrafficLensTests:sources")
+    unit_frameworks_phase_id = uid("phase:TrafficLensTests:frameworks")
+    unit_resources_phase_id = uid("phase:TrafficLensTests:resources")
+    ui_sources_phase_id = uid("phase:TrafficLensUITests:sources")
+    ui_frameworks_phase_id = uid("phase:TrafficLensUITests:frameworks")
+    ui_resources_phase_id = uid("phase:TrafficLensUITests:resources")
+    unit_config_list_id = uid("configlist:TrafficLensTests")
+    ui_config_list_id = uid("configlist:TrafficLensUITests")
+    unit_debug_id = uid("config:TrafficLensTests:debug")
+    unit_release_id = uid("config:TrafficLensTests:release")
+    ui_debug_id = uid("config:TrafficLensUITests:debug")
+    ui_release_id = uid("config:TrafficLensUITests:release")
+    unit_dependency_id = uid("dependency:TrafficLensTests")
+    ui_dependency_id = uid("dependency:TrafficLensUITests")
+    unit_proxy_id = uid("proxy:TrafficLensTests")
+    ui_proxy_id = uid("proxy:TrafficLensUITests")
+    unit_group_id = uid("group:TrafficLensTests")
+    ui_group_id = uid("group:TrafficLensUITests")
 
     lines = []
     lines.append("// !$*UTF8*$!")
@@ -146,6 +189,16 @@ def main() -> None:
         f"\t\t{ruleengine_build_id} /* RuleEngine in Frameworks */ = "
         f"{{isa = PBXBuildFile; productRef = {ruleengine_product_id} /* RuleEngine */; }};"
     )
+    for path in UNIT_TEST_SOURCES:
+        lines.append(
+            f"\t\t{test_build_file_id('TrafficLensTests', path)} /* {os.path.basename(path)} in Sources */ = "
+            f"{{isa = PBXBuildFile; fileRef = {test_file_ref_id('TrafficLensTests', path)} /* {os.path.basename(path)} */; }};"
+        )
+    for path in UI_TEST_SOURCES:
+        lines.append(
+            f"\t\t{test_build_file_id('TrafficLensUITests', path)} /* {os.path.basename(path)} in Sources */ = "
+            f"{{isa = PBXBuildFile; fileRef = {test_file_ref_id('TrafficLensUITests', path)} /* {os.path.basename(path)} */; }};"
+        )
     lines.append("/* End PBXBuildFile section */")
     lines.append("")
 
@@ -164,12 +217,47 @@ def main() -> None:
             f"\t\t{file_ref_id(path)} /* {name} */ = "
             f"{{isa = PBXFileReference; lastKnownFileType = {file_type}; path = {name}; sourceTree = \"<group>\"; }};"
         )
+    for path in UNIT_TEST_SOURCES:
+        name = os.path.basename(path)
+        lines.append(
+            f"\t\t{test_file_ref_id('TrafficLensTests', path)} /* {name} */ = "
+            f"{{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {name}; sourceTree = \"<group>\"; }};"
+        )
+    for path in UI_TEST_SOURCES:
+        name = os.path.basename(path)
+        lines.append(
+            f"\t\t{test_file_ref_id('TrafficLensUITests', path)} /* {name} */ = "
+            f"{{isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = {name}; sourceTree = \"<group>\"; }};"
+        )
     lines.append(
         f"\t\t{product_ref_id} /* TrafficLens.app */ = "
         f"{{isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; "
         f"path = TrafficLens.app; sourceTree = BUILT_PRODUCTS_DIR; }};"
     )
+    lines.append(
+        f"\t\t{unit_product_ref_id} /* TrafficLensTests.xctest */ = "
+        f"{{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; "
+        f"path = TrafficLensTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};"
+    )
+    lines.append(
+        f"\t\t{ui_product_ref_id} /* TrafficLensUITests.xctest */ = "
+        f"{{isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; "
+        f"path = TrafficLensUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; }};"
+    )
     lines.append("/* End PBXFileReference section */")
+    lines.append("")
+
+    # PBXContainerItemProxy
+    lines.append("/* Begin PBXContainerItemProxy section */")
+    for proxy_id in (unit_proxy_id, ui_proxy_id):
+        lines.append(f"\t\t{proxy_id} /* PBXContainerItemProxy */ = {{")
+        lines.append("\t\t\tisa = PBXContainerItemProxy;")
+        lines.append(f"\t\t\tcontainerPortal = {project_id} /* Project object */;")
+        lines.append("\t\t\tproxyType = 1;")
+        lines.append(f"\t\t\tremoteGlobalIDString = {target_id};")
+        lines.append("\t\t\tremoteInfo = TrafficLens;")
+        lines.append("\t\t};")
+    lines.append("/* End PBXContainerItemProxy section */")
     lines.append("")
 
     # PBXFrameworksBuildPhase
@@ -187,6 +275,14 @@ def main() -> None:
     lines.append("\t\t\t);")
     lines.append("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
     lines.append("\t\t};")
+    for phase_id in (unit_frameworks_phase_id, ui_frameworks_phase_id):
+        lines.append(f"\t\t{phase_id} /* Frameworks */ = {{")
+        lines.append("\t\t\tisa = PBXFrameworksBuildPhase;")
+        lines.append("\t\t\tbuildActionMask = 2147483647;")
+        lines.append("\t\t\tfiles = (")
+        lines.append("\t\t\t);")
+        lines.append("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
+        lines.append("\t\t};")
     lines.append("/* End PBXFrameworksBuildPhase section */")
     lines.append("")
 
@@ -196,6 +292,8 @@ def main() -> None:
     lines.append("\t\t\tisa = PBXGroup;")
     lines.append("\t\t\tchildren = (")
     lines.append(f"\t\t\t\t{app_group_id} /* TrafficLens */,")
+    lines.append(f"\t\t\t\t{unit_group_id} /* TrafficLensTests */,")
+    lines.append(f"\t\t\t\t{ui_group_id} /* TrafficLensUITests */,")
     lines.append(f"\t\t\t\t{products_group_id} /* Products */,")
     lines.append("\t\t\t);")
     lines.append("\t\t\tsourceTree = \"<group>\";")
@@ -258,10 +356,27 @@ def main() -> None:
         lines.append("\t\t\tsourceTree = \"<group>\";")
         lines.append("\t\t};")
 
+    for group_id, group_name, directory, sources in (
+        (unit_group_id, "TrafficLensTests", "App/TrafficLensTests", UNIT_TEST_SOURCES),
+        (ui_group_id, "TrafficLensUITests", "App/TrafficLensUITests", UI_TEST_SOURCES),
+    ):
+        lines.append(f"\t\t{group_id} /* {group_name} */ = {{")
+        lines.append("\t\t\tisa = PBXGroup;")
+        lines.append("\t\t\tchildren = (")
+        for path in sources:
+            name = os.path.basename(path)
+            lines.append(f"\t\t\t\t{test_file_ref_id(group_name, path)} /* {name} */,")
+        lines.append("\t\t\t);")
+        lines.append(f"\t\t\tpath = {directory};")
+        lines.append("\t\t\tsourceTree = \"<group>\";")
+        lines.append("\t\t};")
+
     lines.append(f"\t\t{products_group_id} /* Products */ = {{")
     lines.append("\t\t\tisa = PBXGroup;")
     lines.append("\t\t\tchildren = (")
     lines.append(f"\t\t\t\t{product_ref_id} /* TrafficLens.app */,")
+    lines.append(f"\t\t\t\t{unit_product_ref_id} /* TrafficLensTests.xctest */,")
+    lines.append(f"\t\t\t\t{ui_product_ref_id} /* TrafficLensUITests.xctest */,")
     lines.append("\t\t\t);")
     lines.append("\t\t\tname = Products;")
     lines.append("\t\t\tsourceTree = \"<group>\";")
@@ -296,6 +411,48 @@ def main() -> None:
     lines.append(f"\t\t\tproductReference = {product_ref_id} /* TrafficLens.app */;")
     lines.append("\t\t\tproductType = \"com.apple.product-type.application\";")
     lines.append("\t\t};")
+    for test_target_id, test_name, product_ref, config_list, sources_phase, frameworks_phase, resources_phase, dependency, product_type in (
+        (
+            unit_target_id,
+            "TrafficLensTests",
+            unit_product_ref_id,
+            unit_config_list_id,
+            unit_sources_phase_id,
+            unit_frameworks_phase_id,
+            unit_resources_phase_id,
+            unit_dependency_id,
+            "com.apple.product-type.bundle.unit-test",
+        ),
+        (
+            ui_target_id,
+            "TrafficLensUITests",
+            ui_product_ref_id,
+            ui_config_list_id,
+            ui_sources_phase_id,
+            ui_frameworks_phase_id,
+            ui_resources_phase_id,
+            ui_dependency_id,
+            "com.apple.product-type.bundle.ui-testing",
+        ),
+    ):
+        lines.append(f"\t\t{test_target_id} /* {test_name} */ = {{")
+        lines.append("\t\t\tisa = PBXNativeTarget;")
+        lines.append(f"\t\t\tbuildConfigurationList = {config_list} /* Build configuration list for PBXNativeTarget \"{test_name}\" */;")
+        lines.append("\t\t\tbuildPhases = (")
+        lines.append(f"\t\t\t\t{sources_phase} /* Sources */,")
+        lines.append(f"\t\t\t\t{frameworks_phase} /* Frameworks */,")
+        lines.append(f"\t\t\t\t{resources_phase} /* Resources */,")
+        lines.append("\t\t\t);")
+        lines.append("\t\t\tbuildRules = (")
+        lines.append("\t\t\t);")
+        lines.append("\t\t\tdependencies = (")
+        lines.append(f"\t\t\t\t{dependency} /* PBXTargetDependency */,")
+        lines.append("\t\t\t);")
+        lines.append(f"\t\t\tname = {test_name};")
+        lines.append(f"\t\t\tproductName = {test_name};")
+        lines.append(f"\t\t\tproductReference = {product_ref} /* {test_name}.xctest */;")
+        lines.append(f"\t\t\tproductType = \"{product_type}\";")
+        lines.append("\t\t};")
     lines.append("/* End PBXNativeTarget section */")
     lines.append("")
 
@@ -311,6 +468,11 @@ def main() -> None:
     lines.append(f"\t\t\t\t\t{target_id} = {{")
     lines.append("\t\t\t\t\t\tCreatedOnToolsVersion = 27.0;")
     lines.append("\t\t\t\t\t};")
+    for test_target_id in (unit_target_id, ui_target_id):
+        lines.append(f"\t\t\t\t\t{test_target_id} = {{")
+        lines.append("\t\t\t\t\t\tCreatedOnToolsVersion = 27.0;")
+        lines.append(f"\t\t\t\t\t\tTestTargetID = {target_id};")
+        lines.append("\t\t\t\t\t};")
     lines.append("\t\t\t\t};")
     lines.append("\t\t\t};")
     lines.append(f"\t\t\tbuildConfigurationList = {project_config_list_id} /* Build configuration list for PBXProject \"TrafficLens\" */;")
@@ -331,6 +493,8 @@ def main() -> None:
     lines.append("\t\t\tprojectRoot = \"\";")
     lines.append("\t\t\ttargets = (")
     lines.append(f"\t\t\t\t{target_id} /* TrafficLens */,")
+    lines.append(f"\t\t\t\t{unit_target_id} /* TrafficLensTests */,")
+    lines.append(f"\t\t\t\t{ui_target_id} /* TrafficLensUITests */,")
     lines.append("\t\t\t);")
     lines.append("\t\t};")
     lines.append("/* End PBXProject section */")
@@ -347,6 +511,14 @@ def main() -> None:
     lines.append("\t\t\t);")
     lines.append("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
     lines.append("\t\t};")
+    for phase_id in (unit_resources_phase_id, ui_resources_phase_id):
+        lines.append(f"\t\t{phase_id} /* Resources */ = {{")
+        lines.append("\t\t\tisa = PBXResourcesBuildPhase;")
+        lines.append("\t\t\tbuildActionMask = 2147483647;")
+        lines.append("\t\t\tfiles = (")
+        lines.append("\t\t\t);")
+        lines.append("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
+        lines.append("\t\t};")
     lines.append("/* End PBXResourcesBuildPhase section */")
     lines.append("")
 
@@ -361,7 +533,33 @@ def main() -> None:
     lines.append("\t\t\t);")
     lines.append("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
     lines.append("\t\t};")
+    for phase_id, target_name, sources in (
+        (unit_sources_phase_id, "TrafficLensTests", UNIT_TEST_SOURCES),
+        (ui_sources_phase_id, "TrafficLensUITests", UI_TEST_SOURCES),
+    ):
+        lines.append(f"\t\t{phase_id} /* Sources */ = {{")
+        lines.append("\t\t\tisa = PBXSourcesBuildPhase;")
+        lines.append("\t\t\tbuildActionMask = 2147483647;")
+        lines.append("\t\t\tfiles = (")
+        for path in sources:
+            lines.append(
+                f"\t\t\t\t{test_build_file_id(target_name, path)} /* {os.path.basename(path)} in Sources */,"
+            )
+        lines.append("\t\t\t);")
+        lines.append("\t\t\trunOnlyForDeploymentPostprocessing = 0;")
+        lines.append("\t\t};")
     lines.append("/* End PBXSourcesBuildPhase section */")
+    lines.append("")
+
+    # PBXTargetDependency
+    lines.append("/* Begin PBXTargetDependency section */")
+    for dependency_id, proxy_id in ((unit_dependency_id, unit_proxy_id), (ui_dependency_id, ui_proxy_id)):
+        lines.append(f"\t\t{dependency_id} /* PBXTargetDependency */ = {{")
+        lines.append("\t\t\tisa = PBXTargetDependency;")
+        lines.append(f"\t\t\ttarget = {target_id} /* TrafficLens */;")
+        lines.append(f"\t\t\ttargetProxy = {proxy_id} /* PBXContainerItemProxy */;")
+        lines.append("\t\t};")
+    lines.append("/* End PBXTargetDependency section */")
     lines.append("")
 
     # XCBuildConfiguration
@@ -453,6 +651,48 @@ def main() -> None:
     lines.append("\t\t\t};")
     lines.append("\t\t\tname = Release;")
     lines.append("\t\t};")
+
+    unit_test_settings = [
+        "\t\t\t\tBUNDLE_LOADER = \"$(TEST_HOST)\";",
+        "\t\t\t\tCODE_SIGN_IDENTITY = \"-\";",
+        "\t\t\t\tCODE_SIGN_STYLE = Manual;",
+        "\t\t\t\tCURRENT_PROJECT_VERSION = 1;",
+        "\t\t\t\tDEVELOPMENT_TEAM = \"\";",
+        "\t\t\t\tGENERATE_INFOPLIST_FILE = YES;",
+        "\t\t\t\tMACOSX_DEPLOYMENT_TARGET = 14.0;",
+        "\t\t\t\tMARKETING_VERSION = 1.0;",
+        "\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.trafficlens.app.tests;",
+        "\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";",
+        "\t\t\t\tSWIFT_EMIT_LOC_STRINGS = NO;",
+        "\t\t\t\tSWIFT_VERSION = 6.0;",
+        "\t\t\t\tTEST_HOST = \"$(BUILT_PRODUCTS_DIR)/TrafficLens.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TrafficLens\";",
+    ]
+    ui_test_settings = [
+        "\t\t\t\tCODE_SIGN_IDENTITY = \"-\";",
+        "\t\t\t\tCODE_SIGN_STYLE = Manual;",
+        "\t\t\t\tCURRENT_PROJECT_VERSION = 1;",
+        "\t\t\t\tDEVELOPMENT_TEAM = \"\";",
+        "\t\t\t\tGENERATE_INFOPLIST_FILE = YES;",
+        "\t\t\t\tMACOSX_DEPLOYMENT_TARGET = 14.0;",
+        "\t\t\t\tMARKETING_VERSION = 1.0;",
+        "\t\t\t\tPRODUCT_BUNDLE_IDENTIFIER = com.trafficlens.app.uitests;",
+        "\t\t\t\tPRODUCT_NAME = \"$(TARGET_NAME)\";",
+        "\t\t\t\tSWIFT_EMIT_LOC_STRINGS = NO;",
+        "\t\t\t\tSWIFT_VERSION = 6.0;",
+        "\t\t\t\tTEST_TARGET_NAME = TrafficLens;",
+    ]
+    for debug_id, release_id, settings in (
+        (unit_debug_id, unit_release_id, unit_test_settings),
+        (ui_debug_id, ui_release_id, ui_test_settings),
+    ):
+        for config_id, config_name in ((debug_id, "Debug"), (release_id, "Release")):
+            lines.append(f"\t\t{config_id} /* {config_name} */ = {{")
+            lines.append("\t\t\tisa = XCBuildConfiguration;")
+            lines.append("\t\t\tbuildSettings = {")
+            lines.extend(settings)
+            lines.append("\t\t\t};")
+            lines.append(f"\t\t\tname = {config_name};")
+            lines.append("\t\t};")
     lines.append("/* End XCBuildConfiguration section */")
     lines.append("")
 
@@ -476,6 +716,19 @@ def main() -> None:
     lines.append("\t\t\tdefaultConfigurationIsVisible = 0;")
     lines.append("\t\t\tdefaultConfigurationName = Release;")
     lines.append("\t\t};")
+    for config_list_id, target_name, debug_id, release_id in (
+        (unit_config_list_id, "TrafficLensTests", unit_debug_id, unit_release_id),
+        (ui_config_list_id, "TrafficLensUITests", ui_debug_id, ui_release_id),
+    ):
+        lines.append(f"\t\t{config_list_id} /* Build configuration list for PBXNativeTarget \"{target_name}\" */ = {{")
+        lines.append("\t\t\tisa = XCConfigurationList;")
+        lines.append("\t\t\tbuildConfigurations = (")
+        lines.append(f"\t\t\t\t{debug_id} /* Debug */,")
+        lines.append(f"\t\t\t\t{release_id} /* Release */,")
+        lines.append("\t\t\t);")
+        lines.append("\t\t\tdefaultConfigurationIsVisible = 0;")
+        lines.append("\t\t\tdefaultConfigurationName = Release;")
+        lines.append("\t\t};")
     lines.append("/* End XCConfigurationList section */")
     lines.append("")
 
@@ -555,14 +808,63 @@ def main() -> None:
                ReferencedContainer = "container:TrafficLens.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "{unit_target_id}"
+               BuildableName = "TrafficLensTests.xctest"
+               BlueprintName = "TrafficLensTests"
+               ReferencedContainer = "container:TrafficLens.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "{ui_target_id}"
+               BuildableName = "TrafficLensUITests.xctest"
+               BlueprintName = "TrafficLensUITests"
+               ReferencedContainer = "container:TrafficLens.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
-      shouldUseLaunchSchemeArgsEnv = "YES">
+      shouldUseLaunchSchemeArgsEnv = "YES"
+      codeCoverageEnabled = "YES">
       <Testables>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "{unit_target_id}"
+               BuildableName = "TrafficLensTests.xctest"
+               BlueprintName = "TrafficLensTests"
+               ReferencedContainer = "container:TrafficLens.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "{ui_target_id}"
+               BuildableName = "TrafficLensUITests.xctest"
+               BlueprintName = "TrafficLensUITests"
+               ReferencedContainer = "container:TrafficLens.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction
