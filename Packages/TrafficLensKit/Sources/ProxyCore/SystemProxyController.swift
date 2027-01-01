@@ -1,11 +1,27 @@
+//
+//  SystemProxyController.swift
+//  ProxyCore
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 import os
 
+/// Proxy configuration of a single network service as reported by `networksetup`.
 public struct ProxySetting: Codable, Sendable, Equatable {
+    /// Whether the proxy is currently switched on.
     public var enabled: Bool
+    /// Proxy host name or address.
     public var server: String
+    /// Proxy port number.
     public var port: Int
 
+    /// Creates a proxy setting.
+    /// - Parameters:
+    ///   - enabled: Whether the proxy is switched on.
+    ///   - server: Proxy host name or address.
+    ///   - port: Proxy port number.
     public init(enabled: Bool, server: String, port: Int) {
         self.enabled = enabled
         self.server = server
@@ -13,11 +29,20 @@ public struct ProxySetting: Codable, Sendable, Equatable {
     }
 }
 
+/// HTTP and HTTPS proxy settings of one network service.
 public struct ServiceProxySnapshot: Codable, Sendable, Equatable {
+    /// Display name of the network service, such as `Wi-Fi`.
     public var name: String
+    /// HTTP proxy setting.
     public var web: ProxySetting
+    /// HTTPS proxy setting.
     public var secureWeb: ProxySetting
 
+    /// Creates a snapshot of a network service's proxy settings.
+    /// - Parameters:
+    ///   - name: Display name of the network service.
+    ///   - web: HTTP proxy setting.
+    ///   - secureWeb: HTTPS proxy setting.
     public init(name: String, web: ProxySetting, secureWeb: ProxySetting) {
         self.name = name
         self.web = web
@@ -25,12 +50,23 @@ public struct ServiceProxySnapshot: Codable, Sendable, Equatable {
     }
 }
 
+/// Saved system proxy state used to restore the user's settings later.
 public struct SystemProxyBackup: Codable, Sendable, Equatable {
+    /// Host the proxy was pointed at when the backup was taken.
     public var host: String
+    /// Port the proxy was pointed at when the backup was taken.
     public var port: Int
+    /// Time the backup was created.
     public var createdAt: Date
+    /// Per-service settings captured before the proxy was changed.
     public var services: [ServiceProxySnapshot]
 
+    /// Creates a backup.
+    /// - Parameters:
+    ///   - host: Host the proxy was pointed at.
+    ///   - port: Port the proxy was pointed at.
+    ///   - createdAt: Time the backup was created.
+    ///   - services: Per-service settings captured before the change.
     public init(host: String, port: Int, createdAt: Date = Date(), services: [ServiceProxySnapshot]) {
         self.host = host
         self.port = port
@@ -39,11 +75,16 @@ public struct SystemProxyBackup: Codable, Sendable, Equatable {
     }
 }
 
+/// Errors raised while reading or changing the macOS system proxy.
 public enum SystemProxyError: Error, LocalizedError, Sendable {
+    /// A `networksetup` or `osascript` command failed with the given detail.
     case commandFailed(String)
+    /// The user dismissed the administrator authorization prompt.
     case userCancelled
+    /// No enabled network services were available to configure.
     case noServices
 
+    /// Localized description of the error.
     public var errorDescription: String? {
         switch self {
         case .commandFailed(let detail):
@@ -56,14 +97,33 @@ public enum SystemProxyError: Error, LocalizedError, Sendable {
     }
 }
 
+/// Abstraction over running shell commands, allowing tests to substitute a fake runner.
 public protocol SystemCommandRunning: Sendable {
+    /// Runs an executable and waits for it to exit.
+    /// - Parameters:
+    ///   - executable: Absolute path of the executable.
+    ///   - arguments: Arguments passed to the executable.
+    /// - Returns: The exit status together with captured standard output and standard error.
+    /// - Throws: An error when the process cannot be launched.
     func run(_ executable: String, arguments: [String]) throws -> (status: Int32, output: String, error: String)
+    /// Runs a shell script with administrator privileges, prompting the user for authorization.
+    /// - Parameter script: Shell script to execute.
+    /// - Throws: `SystemProxyError.userCancelled` when the prompt is dismissed, or
+    ///   `SystemProxyError.commandFailed` when the script fails.
     func runWithAdministratorPrivileges(script: String) throws
 }
 
+/// Default command runner backed by `Foundation.Process` and `osascript`.
 public struct ProcessCommandRunner: SystemCommandRunning {
+    /// Creates a runner.
     public init() {}
 
+    /// Runs an executable and waits for it to exit.
+    /// - Parameters:
+    ///   - executable: Absolute path of the executable.
+    ///   - arguments: Arguments passed to the executable.
+    /// - Returns: The exit status together with captured standard output and standard error.
+    /// - Throws: An error when the process cannot be launched.
     public func run(_ executable: String, arguments: [String]) throws -> (status: Int32, output: String, error: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -79,6 +139,10 @@ public struct ProcessCommandRunner: SystemCommandRunning {
         return (process.terminationStatus, output, error)
     }
 
+    /// Runs a shell script through `osascript` with administrator privileges.
+    /// - Parameter script: Shell script to execute.
+    /// - Throws: `SystemProxyError.userCancelled` when the prompt is dismissed, or
+    ///   `SystemProxyError.commandFailed` when the script fails.
     public func runWithAdministratorPrivileges(script: String) throws {
         let escaped = script
             .replacingOccurrences(of: "\\", with: "\\\\")
@@ -100,8 +164,10 @@ public struct ProcessCommandRunner: SystemCommandRunning {
 /// Turns the macOS HTTP and HTTPS proxy on and off with `networksetup`, saving
 /// the previous settings so they can be restored on quit or after a crash.
 public final class SystemProxyController: @unchecked Sendable {
+    /// Process-wide controller using the default runner and backup location.
     public static let shared = SystemProxyController()
 
+    /// Location of the JSON file that stores the backup between launches.
     public static var defaultBackupURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
@@ -109,10 +175,17 @@ public final class SystemProxyController: @unchecked Sendable {
             .appendingPathComponent("system-proxy-backup.json")
     }
 
+    /// Runner used to invoke `networksetup` and `osascript`.
     private let runner: any SystemCommandRunning
+    /// File where the pre-change settings are persisted.
     private let backupURL: URL
+    /// Absolute path of the `networksetup` tool.
     private let networksetupPath = "/usr/sbin/networksetup"
 
+    /// Creates a controller.
+    /// - Parameters:
+    ///   - runner: Runner used to invoke system commands.
+    ///   - backupURL: File where the pre-change settings are persisted.
     public init(runner: any SystemCommandRunning = ProcessCommandRunner(), backupURL: URL = SystemProxyController.defaultBackupURL) {
         self.runner = runner
         self.backupURL = backupURL
@@ -120,6 +193,9 @@ public final class SystemProxyController: @unchecked Sendable {
 
     // MARK: - Reading
 
+    /// Lists the enabled network services, excluding the disabled ones marked with an asterisk.
+    /// - Returns: Names of the enabled network services.
+    /// - Throws: `SystemProxyError.commandFailed` when `networksetup` fails.
     public func listServices() throws -> [String] {
         let result = try runner.run(networksetupPath, arguments: ["-listallnetworkservices"])
         guard result.status == 0 else {
@@ -135,6 +211,12 @@ public final class SystemProxyController: @unchecked Sendable {
             }
     }
 
+    /// Reads the HTTP or HTTPS proxy setting of one network service.
+    /// - Parameters:
+    ///   - service: Name of the network service.
+    ///   - secure: `true` to read the HTTPS proxy, `false` for the HTTP proxy.
+    /// - Returns: The parsed proxy setting.
+    /// - Throws: `SystemProxyError.commandFailed` when `networksetup` fails.
     public func readSetting(service: String, secure: Bool) throws -> ProxySetting {
         let flag = secure ? "-getsecurewebproxy" : "-getwebproxy"
         let result = try runner.run(networksetupPath, arguments: [flag, service])
@@ -144,6 +226,9 @@ public final class SystemProxyController: @unchecked Sendable {
         return Self.parseSetting(result.output)
     }
 
+    /// Parses the `Enabled`/`Server`/`Port` lines printed by `networksetup`.
+    /// - Parameter output: Raw command output.
+    /// - Returns: The parsed proxy setting, with defaults for missing fields.
     public static func parseSetting(_ output: String) -> ProxySetting {
         var enabled = false
         var server = ""
@@ -167,6 +252,9 @@ public final class SystemProxyController: @unchecked Sendable {
         return ProxySetting(enabled: enabled, server: server, port: port)
     }
 
+    /// Captures the HTTP and HTTPS proxy settings of every enabled network service.
+    /// - Returns: One snapshot per enabled network service.
+    /// - Throws: `SystemProxyError.commandFailed` when a `networksetup` call fails.
     public func snapshot() throws -> [ServiceProxySnapshot] {
         let services = try listServices()
         return try services.map { service in
@@ -178,6 +266,12 @@ public final class SystemProxyController: @unchecked Sendable {
         }
     }
 
+    /// Checks whether any enabled service points its HTTP or HTTPS proxy at the given endpoint.
+    /// - Parameters:
+    ///   - host: Proxy host to look for.
+    ///   - port: Proxy port to look for.
+    /// - Returns: `true` when at least one service uses that endpoint.
+    /// - Throws: `SystemProxyError.commandFailed` when a `networksetup` call fails.
     public func isProxyActive(host: String, port: Int) throws -> Bool {
         let snapshots = try snapshot()
         return snapshots.contains { snapshot in
@@ -186,6 +280,8 @@ public final class SystemProxyController: @unchecked Sendable {
         }
     }
 
+    /// Loads the backup written by `enable`, if one exists and can be decoded.
+    /// - Returns: The stored backup, or `nil` when it is missing or unreadable.
     public func currentBackup() -> SystemProxyBackup? {
         guard let data = try? Data(contentsOf: backupURL) else { return nil }
         let decoder = JSONDecoder()
@@ -197,6 +293,12 @@ public final class SystemProxyController: @unchecked Sendable {
 
     /// Saves the current settings and points the HTTP and HTTPS proxy at
     /// `host:port` for every enabled network service.
+    /// - Parameters:
+    ///   - host: Proxy host to point the services at.
+    ///   - port: Proxy port to point the services at.
+    /// - Throws: `SystemProxyError.noServices` when no enabled service exists,
+    ///   `SystemProxyError.userCancelled` when the prompt is dismissed, or
+    ///   `SystemProxyError.commandFailed` when the change fails.
     public func enable(host: String, port: Int) async throws {
         let snapshots = try snapshot()
         guard !snapshots.isEmpty else {
@@ -223,11 +325,15 @@ public final class SystemProxyController: @unchecked Sendable {
 
     /// Restores the settings saved by `enable`. If no backup exists, turns the
     /// HTTP and HTTPS proxy off for every enabled service.
+    /// - Throws: `SystemProxyError.userCancelled` when the prompt is dismissed, or
+    ///   `SystemProxyError.commandFailed` when the change fails.
     public func disable() async throws {
         try disableSync()
     }
 
     /// Synchronous variant used when the app is quitting.
+    /// - Throws: `SystemProxyError.userCancelled` when the prompt is dismissed, or
+    ///   `SystemProxyError.commandFailed` when the change fails.
     public func disableSync() throws {
         if let backup = currentBackup() {
             try restoreSync(backup)
@@ -248,6 +354,8 @@ public final class SystemProxyController: @unchecked Sendable {
     /// Called at launch. If a backup exists and the system proxy still points at
     /// TrafficLens, restores the previous settings. Otherwise removes the stale
     /// backup.
+    /// - Throws: `SystemProxyError.userCancelled` when the prompt is dismissed, or
+    ///   `SystemProxyError.commandFailed` when the restore fails.
     public func restoreIfNeededOnLaunch() async throws {
         guard let backup = currentBackup() else { return }
         if (try? isProxyActive(host: backup.host, port: backup.port)) == true {
@@ -256,6 +364,10 @@ public final class SystemProxyController: @unchecked Sendable {
         try? FileManager.default.removeItem(at: backupURL)
     }
 
+    /// Applies the per-service settings stored in a backup.
+    /// - Parameter backup: The backup to restore.
+    /// - Throws: `SystemProxyError.userCancelled` when the prompt is dismissed, or
+    ///   `SystemProxyError.commandFailed` when the restore fails.
     private func restoreSync(_ backup: SystemProxyBackup) throws {
         var lines: [String] = []
         for snapshot in backup.services {
@@ -277,6 +389,9 @@ public final class SystemProxyController: @unchecked Sendable {
         try runner.runWithAdministratorPrivileges(script: lines.joined(separator: "\n"))
     }
 
+    /// Writes a backup to disk as pretty-printed JSON with ISO 8601 dates.
+    /// - Parameter backup: The backup to persist.
+    /// - Throws: An error when the directory cannot be created or the file cannot be written.
     private func saveBackup(_ backup: SystemProxyBackup) throws {
         let directory = backupURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -287,6 +402,9 @@ public final class SystemProxyController: @unchecked Sendable {
         try data.write(to: backupURL, options: .atomic)
     }
 
+    /// Wraps a value in single quotes for safe use in a shell script.
+    /// - Parameter value: The raw value to quote.
+    /// - Returns: The single-quoted shell literal.
     static func shellQuote(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }

@@ -1,6 +1,17 @@
+//
+//  AppDelegate.swift
+//  TrafficLens
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import AppKit
 
+/// Application delegate that intercepts quit requests to confirm with the user.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Asks the user to confirm quitting when the preference is enabled.
+    /// - Parameter sender: Application requesting termination.
+    /// - Returns: `.terminateNow` when quitting is allowed, otherwise `.terminateCancel`.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard AppPreferences.confirmQuit else { return .terminateNow }
 

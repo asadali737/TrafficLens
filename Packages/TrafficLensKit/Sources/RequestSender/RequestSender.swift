@@ -1,3 +1,10 @@
+//
+//  RequestSender.swift
+//  RequestSender
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 import NIOCore
 import NIOPosix
@@ -8,17 +15,33 @@ import FlowStore
 import ProxyCore
 import os
 
+/// The response a Map Local rule produced for a resent request.
 public struct MapLocalResponse: Sendable {
+    /// Name of the rule that produced the response.
     public var ruleName: String
+    /// HTTP status code to return.
     public var status: Int
+    /// HTTP reason phrase paired with `status`.
     public var reason: String
+    /// Response headers, including a recalculated `Content-Length`.
     public var headers: [HeaderField]
+    /// Response body bytes.
     public var body: Data
+    /// Artificial delay applied before the response is recorded.
     public var delayMilliseconds: Int
     /// Set when the rule could not produce a response (missing file, blocked
     /// path). The flow is still recorded with the response but flagged failed.
     public var errorMessage: String?
 
+    /// Creates a Map Local response.
+    /// - Parameters:
+    ///   - ruleName: Name of the rule that produced the response.
+    ///   - status: HTTP status code to return.
+    ///   - reason: HTTP reason phrase paired with `status`.
+    ///   - headers: Response headers to send.
+    ///   - body: Response body bytes.
+    ///   - delayMilliseconds: Artificial delay applied before the response is recorded.
+    ///   - errorMessage: Failure description when the rule could not serve a response.
     public init(
         ruleName: String,
         status: Int,
@@ -41,15 +64,27 @@ public struct MapLocalResponse: Sendable {
 /// Sends a request through TrafficLens's own engine, never the system proxy.
 /// Redirects are not followed. Each send creates a new flow marked Resent.
 public final class RequestSender: @unchecked Sendable {
+    /// Closure asked for a Map Local response before the request goes to the network.
     public typealias MapLocalHandler = @Sendable (RecordedRequest) -> MapLocalResponse?
 
+    /// Store that receives the flow created for each send.
     private let store: FlowStore
+    /// Event loop group used for outbound connections.
     private let group: MultiThreadedEventLoopGroup
+    /// Thread pool used for blocking DNS resolution.
     private let threadPool: NIOThreadPool
+    /// TLS context used for HTTPS requests, or `nil` when it could not be created.
     private let sslContext: NIOSSLContext?
+    /// Maximum time allowed for connecting and for receiving a response.
     private let timeout: TimeAmount
+    /// Optional handler that can answer a request locally instead of over the network.
     public var mapLocalHandler: MapLocalHandler?
 
+    /// Creates a sender backed by the given flow store.
+    /// - Parameters:
+    ///   - store: Store that receives the flow created for each send.
+    ///   - trustRoots: Roots used to verify server certificates; defaults to the system roots.
+    ///   - timeout: Maximum time allowed for connecting and for receiving a response.
     public init(store: FlowStore, trustRoots: NIOSSLTrustRoots? = nil, timeout: TimeAmount = .seconds(30)) {
         self.store = store
         self.group = MultiThreadedEventLoopGroup(numberOfThreads: 2)
@@ -63,11 +98,17 @@ public final class RequestSender: @unchecked Sendable {
         self.sslContext = try? NIOSSLContext(configuration: configuration)
     }
 
+    /// Shuts down the event loop group and thread pool.
     deinit {
         group.shutdownGracefully(queue: .global()) { _ in }
         threadPool.shutdownGracefully { _ in }
     }
 
+    /// Validates the draft, then sends it either through the Map Local handler or
+    /// over the network, recording the result as a new flow.
+    /// - Parameter draft: The request to send.
+    /// - Returns: The completed or failed flow that was recorded.
+    /// - Throws: `RequestValidationError` when the draft is invalid.
     public func send(_ draft: RequestDraft) async throws -> Flow {
         try RequestValidator.validate(draft)
         let prepared = try PreparedRequest(draft: draft)
@@ -79,6 +120,11 @@ public final class RequestSender: @unchecked Sendable {
 
     // MARK: - Network
 
+    /// Resolves the host, tries each address in turn and records the outcome.
+    /// - Parameters:
+    ///   - prepared: The validated request ready to be written to the wire.
+    ///   - draft: The original draft, used for the repeated flow's origin.
+    /// - Returns: The completed or failed flow that was recorded.
     private func sendOverNetwork(_ prepared: PreparedRequest, draft: RequestDraft) async -> Flow {
         let startDate = Date()
         let transport: FlowTransport = prepared.scheme == "https" ? .httpsDirect : .http
@@ -147,6 +193,16 @@ public final class RequestSender: @unchecked Sendable {
         return store.flow(id: flowID)!
     }
 
+    /// Connects to one address, writes the request and waits for the response.
+    /// - Parameters:
+    ///   - address: The resolved address to connect to.
+    ///   - prepared: The validated request ready to be written to the wire.
+    ///   - flowID: Identifier of the flow being recorded.
+    ///   - startDate: Time the send began, used for timing measurements.
+    ///   - dnsDuration: Time spent resolving the host.
+    ///   - connectStart: Time the connection attempt began.
+    /// - Returns: The completed or failed flow that was recorded.
+    /// - Throws: Any connection, TLS or protocol error raised while sending.
     private func performRequest(
         address: SocketAddress,
         prepared: PreparedRequest,
@@ -284,6 +340,12 @@ public final class RequestSender: @unchecked Sendable {
 
     // MARK: - Map Local
 
+    /// Records a flow for a locally produced response, applying the rule's delay.
+    /// - Parameters:
+    ///   - local: The response produced by the Map Local rule.
+    ///   - prepared: The validated request the response answers.
+    ///   - draft: The original draft, used for the repeated flow's origin.
+    /// - Returns: The completed or failed flow that was recorded.
     private func sendMapLocal(_ local: MapLocalResponse, prepared: PreparedRequest, draft: RequestDraft) async -> Flow {
         let startDate = Date()
         let transport: FlowTransport = prepared.scheme == "https" ? .httpsDirect : .http
@@ -330,17 +392,31 @@ public final class RequestSender: @unchecked Sendable {
 
 // MARK: - Prepared request
 
+/// A validated draft split into the parts needed to write an HTTP/1.1 request.
 struct PreparedRequest: Sendable {
+    /// Uppercased HTTP method.
     let method: String
+    /// The original URL from the draft.
     let url: String
+    /// Lowercased URL scheme, either `http` or `https`.
     let scheme: String
+    /// Host name or IP address from the URL.
     let host: String
+    /// Explicit or default port for the scheme.
     let port: Int
+    /// Path and query as sent on the request line.
     let originForm: String
+    /// Headers to send, with hop-by-hop headers removed and `Host` and
+    /// `Content-Length` recalculated.
     let headers: [HeaderField]
+    /// Request body bytes, if any.
     let body: Data?
+    /// The request as it is recorded in the flow store.
     let recordedRequest: RecordedRequest
 
+    /// Parses a draft and prepares its headers for sending.
+    /// - Parameter draft: The request to prepare.
+    /// - Throws: `RequestValidationError` when the URL is not a valid HTTP or HTTPS URL.
     init(draft: RequestDraft) throws {
         guard let components = URLComponents(string: draft.url),
               let scheme = components.scheme?.lowercased(),
@@ -413,25 +489,44 @@ struct PreparedRequest: Sendable {
 
 // MARK: - Response collector
 
+/// A complete HTTP response received by the sender.
 struct SenderResponse: Sendable {
+    /// Response status line and headers.
     var head: HTTPResponseHead
+    /// Response body bytes.
     var body: Data
 }
 
+/// Collects HTTP response parts from the channel and fulfils a promise once the
+/// response ends or the connection closes.
 final class SenderResponseCollector: ChannelInboundHandler, @unchecked Sendable {
+    /// Inbound part type handled by this collector.
     typealias InboundIn = HTTPClientResponsePart
 
+    /// Promise fulfilled with the assembled response.
     private let promise: EventLoopPromise<SenderResponse>
+    /// Called once when the first non-informational response head arrives.
     private let onFirstByte: @Sendable () -> Void
+    /// Response head received so far.
     private var head: HTTPResponseHead?
+    /// Body bytes received so far.
     private var body = Data()
+    /// Whether the promise has already been fulfilled.
     private var completed = false
 
+    /// Creates a collector that fulfils the given promise.
+    /// - Parameters:
+    ///   - promise: Promise fulfilled with the assembled response.
+    ///   - onFirstByte: Called once when the first non-informational response head arrives.
     init(promise: EventLoopPromise<SenderResponse>, onFirstByte: @escaping @Sendable () -> Void) {
         self.promise = promise
         self.onFirstByte = onFirstByte
     }
 
+    /// Accumulates response parts, ignoring informational heads.
+    /// - Parameters:
+    ///   - context: The channel handler context.
+    ///   - data: The inbound response part.
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
         let part = unwrapInboundIn(data)
         switch part {
@@ -448,16 +543,23 @@ final class SenderResponseCollector: ChannelInboundHandler, @unchecked Sendable 
         }
     }
 
+    /// Finishes the response when the connection closes before the end part.
+    /// - Parameter context: The channel handler context.
     func channelInactive(context: ChannelHandlerContext) {
         finish()
     }
 
+    /// Fails the promise with the first error seen on the channel.
+    /// - Parameters:
+    ///   - context: The channel handler context.
+    ///   - error: The error raised by the pipeline.
     func errorCaught(context: ChannelHandlerContext, error: Error) {
         guard !completed else { return }
         completed = true
         promise.fail(error)
     }
 
+    /// Fulfils the promise with the collected response, if a head was received.
     private func finish() {
         guard !completed, let head else { return }
         completed = true

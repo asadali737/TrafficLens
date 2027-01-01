@@ -1,11 +1,22 @@
+//
+//  TrafficLensApp.swift
+//  TrafficLens
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import SwiftUI
 import AppKit
 
+/// SwiftUI entry point that declares the app's windows and commands.
 @main
 struct TrafficLensApp: App {
+    /// AppKit delegate that handles quit confirmation.
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    /// Root model shared with every window.
     @State private var model = AppModel()
 
+    /// The app's scenes, including the main window and tool windows.
     var body: some Scene {
         WindowGroup {
             MainWindow()

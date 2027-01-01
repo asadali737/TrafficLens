@@ -1,7 +1,21 @@
+//
+//  FlowStoreTests.swift
+//  FlowStoreTests
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import XCTest
 @testable import FlowStore
 
+/// Tests for flow recording, event delivery, body storage, filtering, and saved API calls.
 final class FlowStoreTests: XCTestCase {
+    /// Builds a recorded request with the given URL, method, and headers.
+    /// - Parameters:
+    ///   - url: Request URL.
+    ///   - method: HTTP method.
+    ///   - headers: Request headers.
+    /// - Returns: A recorded request with no query items or cookies.
     private func makeRequest(url: String = "http://example.com/path?a=1", method: String = "GET", headers: [HeaderField] = []) -> RecordedRequest {
         RecordedRequest(
             method: method,
@@ -13,6 +27,7 @@ final class FlowStoreTests: XCTestCase {
         )
     }
 
+    /// Verifies a flow starts pending and records response, timing, and byte counts when completed.
     func testBeginAndCompleteFlow() {
         let store = FlowStore()
         let start = Date()
@@ -55,6 +70,7 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertEqual(flow?.isJSON, true)
     }
 
+    /// Verifies failing a flow marks it failed and stores the error message.
     func testFailFlow() {
         let store = FlowStore()
         let id = store.beginFlow(
@@ -77,6 +93,7 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertEqual(flow?.error, "Connection refused")
     }
 
+    /// Verifies deleting removes a single flow and clearing removes every flow.
     func testDeleteAndClear() {
         let store = FlowStore()
         let first = store.beginFlow(request: makeRequest(), clientApp: "A", transport: .http, timing: FlowTiming(), connection: ConnectionInfo())
@@ -91,6 +108,7 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertTrue(store.snapshot().isEmpty)
     }
 
+    /// Verifies subscribers receive upsert, remove, and clear events in order.
     func testEvents() async {
         let store = FlowStore()
         let stream = store.events()
@@ -148,6 +166,7 @@ final class FlowStoreTests: XCTestCase {
         }
     }
 
+    /// Verifies bodies above the threshold are written to a file that can be removed.
     func testBodyAccumulatorSpillsToFile() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("TrafficLensTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -168,6 +187,7 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
     }
 
+    /// Verifies bodies below the threshold stay in memory.
     func testBodyAccumulatorKeepsSmallBodiesInline() throws {
         let accumulator = BodyAccumulator(tempDirectory: FileManager.default.temporaryDirectory, threshold: 1024)
         accumulator.append(Data("hello".utf8))
@@ -178,6 +198,7 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertEqual(data, Data("hello".utf8))
     }
 
+    /// Verifies inline and file-backed body storage survive a JSON encode/decode round trip.
     func testBodyStorageCodableRoundTrip() throws {
         let inline = BodyStorage.inline(Data([1, 2, 3]))
         let encoded = try JSONEncoder().encode(inline)
@@ -190,6 +211,7 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertEqual(fileDecoded, file)
     }
 
+    /// Verifies request cookies and Set-Cookie attributes are parsed from headers.
     func testCookieParsing() {
         let requestHeaders = [
             HeaderField(name: "Cookie", value: "session=abc123; theme=dark"),
@@ -211,6 +233,7 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertEqual(setCookies[0].attributes["SameSite"], "Lax")
     }
 
+    /// Verifies filters match flows by text field, content kind, and source.
     func testFilter() {
         let store = FlowStore()
         let jsonID = store.beginFlow(
@@ -274,6 +297,7 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertEqual(flows.filter { FlowFilter(source: .domain("cdn.example.com")).matches($0) }.map(\.id), [imageID])
     }
 
+    /// Verifies recording ten thousand flows stays within the time budget and remains searchable.
     func testTenThousandFlowsStayFast() {
         let store = FlowStore()
         let start = Date()
@@ -314,6 +338,11 @@ final class FlowStoreTests: XCTestCase {
 
     // MARK: - Saved API calls
 
+    /// Builds a completed flow for saved API call tests.
+    /// - Parameters:
+    ///   - id: Flow identifier.
+    ///   - body: Optional request body storage.
+    /// - Returns: A completed flow with a JSON request and response.
     private func makeFlow(id: Int = 1, body: BodyStorage? = nil) -> Flow {
         Flow(
             id: id,
@@ -343,6 +372,7 @@ final class FlowStoreTests: XCTestCase {
         )
     }
 
+    /// Verifies a saved API call persists to disk, reloads with its bodies, and deletes cleanly.
     func testSavedAPICallRoundTripAndDelete() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("SavedAPICallTests-\(UUID().uuidString)", isDirectory: true)
@@ -372,6 +402,7 @@ final class FlowStoreTests: XCTestCase {
         XCTAssertTrue(SavedAPICallStore(directory: directory).calls.isEmpty)
     }
 
+    /// Verifies file-backed request bodies are copied inline when a call is saved.
     func testSavedAPICallInlinesFileBackedBodies() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("SavedAPICallTests-\(UUID().uuidString)", isDirectory: true)

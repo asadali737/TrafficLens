@@ -1,3 +1,10 @@
+//
+//  AppModel.swift
+//  TrafficLens
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 import Observation
 import SwiftUI
@@ -12,46 +19,71 @@ import RuleEngine
 
 @MainActor
 @Observable
+/// Root observable model that owns the proxy, certificates, rules, and captured traffic.
 final class AppModel {
+    /// Store holding every captured flow.
     let store: FlowStore
+    /// Authority that creates and loads the TrafficLens root certificate.
     let certificateAuthority: CertificateAuthority
+    /// Manager that reports and changes trust for the root certificate.
     let trustManager: TrustManager
+    /// Persisted configuration for hosts that should be decrypted.
     let sslProxying: SSLProxyingRulesStore
+    /// Controller for the macOS system-wide HTTP and HTTPS proxy.
     let systemProxy: SystemProxyController
+    /// Service used to boot Simulators and install the root certificate on them.
     let simulatorService: SimulatorService
+    /// Sender used by Edit and Repeat to replay requests.
     let requestSender: RequestSender
+    /// Store of Map Local rules.
     let ruleStore: RuleStore
+    /// Store of saved API calls.
     let savedCallStore: SavedAPICallStore
 
     // Flow data. Kept out of observable state so live traffic does not
     // re-render every SwiftUI view; the table controller reads these directly.
+    /// All captured flows in capture order.
     @ObservationIgnored private(set) var flows: [Flow] = []
+    /// Flows that pass the current filter, in display order.
     @ObservationIgnored private(set) var visibleFlows: [Flow] = []
+    /// Maps a flow identifier to its index in `flows`.
     @ObservationIgnored private var flowIndex: [Int: Int] = [:]
+    /// Maps a flow identifier to its index in `visibleFlows`.
     @ObservationIgnored private var visibleIndex: [Int: Int] = [:]
+    /// Number of flows seen per client app, keyed by app name.
     @ObservationIgnored private var appCounts: [String: Int] = [:]
+    /// Number of flows seen per host, keyed by host name.
     @ObservationIgnored private var domainCounts: [String: Int] = [:]
 
+    /// Total number of captured flows.
     private(set) var flowCount = 0
+    /// Number of flows that pass the current filter.
     private(set) var visibleCount = 0
+    /// Sidebar groups built from `appCounts`.
     private(set) var appGroups: [SourceGroup] = []
+    /// Sidebar groups built from `domainCounts`.
     private(set) var domainGroups: [SourceGroup] = []
+    /// Flow currently shown in the inspector.
     private(set) var selectedFlow: Flow?
+    /// Identifiers of the rows selected in the flow table.
     var selectedFlowIDs: Set<Int> = [] {
         didSet { scheduleSelectedFlowUpdate() }
     }
 
+    /// User defaults key used to persist the pinned host list.
     private static let pinnedDomainsKey = "pinnedDomains"
 
     /// Hosts pinned from the sidebar. Persisted across launches.
     private(set) var pinnedDomains: Set<String> = []
 
+    /// Active filter applied to captured flows.
     var filter = FlowFilter() {
         didSet {
             guard filter != oldValue else { return }
             scheduleApplyFilter()
         }
     }
+    /// Sidebar source currently selected, either live traffic or a saved call scope.
     var sourceSelection: SourceSelection = .all {
         didSet {
             guard sourceSelection != oldValue else { return }
@@ -67,62 +99,114 @@ final class AppModel {
         set { setMapLocalEnabled(newValue) }
     }
 
+    /// Whether newly captured flows are recorded by the proxy.
     var isRecording = true
+    /// Whether the root CA private key still needs keychain access before recording can start.
     var keychainAccessRequired = false
+    /// Message explaining why keychain access is required.
     var keychainMessage: String?
+    /// Whether the local proxy server is currently listening.
     var isProxyRunning = false
+    /// Port the proxy listens on.
     var listenPort = 9090
+    /// Last error reported while starting the proxy.
     var proxyError: String?
+    /// Whether the port error alert is presented.
     var showPortError = false
+    /// Whether the sidebar is visible.
     var showSidebar = true
+    /// Arrangement of the flow list and inspector.
     var inspectorLayout: InspectorLayout = .horizontal
+    /// Names of features that are configured and active.
     var activeTools: [String] = []
 
+    /// Information about the current root certificate, when one exists.
     private(set) var certificateInfo: CertificateInfo?
+    /// Trust state of the current root certificate.
     private(set) var certificateStatus: CertificateStatus = .notCreated
+    /// Success message shown in the certificate settings.
     var certificateMessage: String?
+    /// Error message shown in the certificate settings.
     var certificateError: String?
+    /// Current SSL Proxying configuration.
     var sslProxyingConfiguration = SSLProxyingConfiguration()
 
+    /// Whether the macOS system proxy points at this proxy.
     var isSystemProxyOn = false
+    /// Last error reported by the system proxy controller.
     var systemProxyError: String?
+    /// Success message shown in the system proxy settings.
     var systemProxyMessage: String?
 
+    /// Simulator devices reported by `xcrun simctl`.
     var simulatorDevices: [SimulatorDevice] = []
+    /// Identifiers of the Simulators selected for certificate installation.
     var selectedSimulatorIDs: Set<String> = []
+    /// Per-device outcome of the last simulator operation.
     var simulatorResults: [String: SimulatorResult] = [:]
+    /// Last error reported by the simulator service.
     var simulatorError: String?
+    /// Success message shown in the Simulators settings.
     var simulatorMessage: String?
+    /// Whether certificate installation on Simulators is in progress.
     var isPreparingSimulators = false
+    /// Whether selected Simulators are being rebooted.
     var isRebootingSimulators = false
+    /// Whether the `xcrun` command line tool is available.
     var xcrunAvailable = true
 
+    /// Identifier of the flow the Edit and Repeat window should open for.
     var editRepeatRequestID: Int?
 
+    /// Current Map Local rules.
     private(set) var mapLocalRules: [MapLocalRule] = []
+    /// Whether Map Local is switched on.
     private(set) var mapLocalEnabled = true
+    /// Default folder used for Map Local files.
     private(set) var mapLocalDefaultFolder: URL = RuleStore.defaultFolderURL
+    /// Identifier of the Map Local rule selected in the rules window.
     var mapLocalSelectedRuleID: UUID?
+    /// Incremented to ask the rules window to open or come to the front.
     var rulesWindowRequest = 0
 
+    /// Saved API calls.
     private(set) var savedCalls: [SavedAPICall] = []
+    /// Saved call currently shown in the inspector.
     private(set) var selectedSavedCall: SavedAPICall?
+    /// Identifier of the selected saved call, which drives `selectedSavedCall`.
     var selectedSavedCallID: UUID? {
         didSet {
             guard selectedSavedCallID != oldValue else { return }
             selectedSavedCall = savedCalls.first { $0.id == selectedSavedCallID }
         }
     }
+    /// Transient confirmation message shown after saving a call.
     var savedCallMessage: String?
 
+    /// Controller that drives the flow table and applies incremental row updates.
     weak var tableController: FlowTableController?
 
+    /// Running proxy server, or `nil` when it is stopped.
     private var proxy: ProxyServer?
+    /// Task consuming flow store events while the app runs.
     private var eventTask: Task<Void, Never>?
+    /// Whether a filter pass is already queued on the main queue.
     private var isApplyFilterScheduled = false
+    /// Whether a selection refresh is already queued on the main queue.
     private var isSelectedFlowUpdateScheduled = false
+    /// Task that clears `savedCallMessage` after a short delay.
     private var savedCallMessageTask: Task<Void, Never>?
 
+    /// Creates the model with its backing services.
+    /// - Parameters:
+    ///   - store: Store that holds captured flows.
+    ///   - certificateAuthority: Authority used to create and load the root certificate.
+    ///   - trustManager: Manager used to install and trust the root certificate.
+    ///   - sslProxying: Store for SSL Proxying rules.
+    ///   - systemProxy: Controller for the macOS system proxy.
+    ///   - simulatorService: Service that installs the root certificate on Simulators.
+    ///   - ruleStore: Store for Map Local rules.
+    ///   - savedCallStore: Store for saved API calls.
     init(
         store: FlowStore = FlowStore(),
         certificateAuthority: CertificateAuthority = .shared,
@@ -162,6 +246,7 @@ final class AppModel {
         pinnedDomains = Set(UserDefaults.standard.stringArray(forKey: Self.pinnedDomainsKey) ?? [])
     }
 
+    /// Location of the persisted SSL Proxying configuration file.
     private var sslProxyingURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
@@ -169,12 +254,14 @@ final class AppModel {
             .appendingPathComponent("ssl-proxying.json")
     }
 
+    /// Address the proxy listens on, in `host:port` form.
     var listenAddress: String {
         "127.0.0.1:\(listenPort)"
     }
 
     // MARK: - Lifecycle
 
+    /// Loads persisted state, wires up store events, and starts the proxy.
     func start() async {
         await restoreSystemProxyIfNeeded()
         sslProxying.load(from: sslProxyingURL)
@@ -204,6 +291,8 @@ final class AppModel {
         refreshSystemProxyState()
     }
 
+    /// Starts a new proxy server on the given port, replacing any running instance.
+    /// - Parameter port: Port to listen on; the bound port is stored back into `listenPort`.
     func startProxy(port: Int) async {
         await proxy?.stop()
         proxy = nil
@@ -233,6 +322,7 @@ final class AppModel {
         }
     }
 
+    /// Stops the proxy and cancels background tasks, restoring the system proxy first.
     func shutdown() {
         if isSystemProxyOn {
             try? systemProxy.disableSync()
@@ -251,6 +341,7 @@ final class AppModel {
 
     // MARK: - Actions
 
+    /// Toggles recording, prompting for keychain access first when it is required.
     func toggleRecording() {
         if !isRecording && keychainAccessRequired {
             startRecordingWithKeychainAccess()
@@ -260,6 +351,8 @@ final class AppModel {
         proxy?.isRecording = isRecording
     }
 
+    /// Prompts for keychain access (if needed) and starts recording once the
+    /// root CA private key can be used for signing.
     /// Prompts for keychain access (if needed) and starts recording once the
     /// root CA private key can be used for signing.
     func startRecordingWithKeychainAccess() {
@@ -275,14 +368,19 @@ final class AppModel {
         refreshCertificateStatus()
     }
 
+    /// Deletes every captured flow.
     func clearFlows() {
         store.clear()
     }
 
+    /// Deletes the flows with the given identifiers.
+    /// - Parameter ids: Identifiers of the flows to delete.
     func deleteFlows(ids: [Int]) {
         store.delete(ids: ids)
     }
 
+    /// Pins or unpins a host and persists the pinned list.
+    /// - Parameter host: Host to toggle; empty values are ignored.
     func toggleDomainPin(_ host: String) {
         guard !host.isEmpty else { return }
         if pinnedDomains.contains(host) {
@@ -293,15 +391,22 @@ final class AppModel {
         UserDefaults.standard.set(pinnedDomains.sorted(), forKey: Self.pinnedDomainsKey)
     }
 
+    /// Reports whether a host is pinned.
+    /// - Parameter host: Host to look up.
+    /// - Returns: `true` when the host is pinned.
     func isDomainPinned(_ host: String) -> Bool {
         pinnedDomains.contains(host)
     }
 
+    /// Looks up a captured flow by identifier.
+    /// - Parameter id: Identifier of the flow.
+    /// - Returns: The flow, or `nil` when it is not stored.
     func flow(id: Int) -> Flow? {
         guard let index = flowIndex[id] else { return nil }
         return flows[index]
     }
 
+    /// Recomputes `visibleFlows` from the current filter and refreshes the table.
     func applyFilter() {
         if sourceSelection == .savedAll {
             visibleFlows = []
@@ -321,6 +426,7 @@ final class AppModel {
     // Filter and selection changes can originate inside SwiftUI view updates
     // (binding setters, pickers, table selection callbacks). Coalesce the
     // derived-state updates and run them after the current update pass.
+    /// Coalesces filter changes and applies them after the current SwiftUI update pass.
     private func scheduleApplyFilter() {
         guard !isApplyFilterScheduled else { return }
         isApplyFilterScheduled = true
@@ -331,6 +437,7 @@ final class AppModel {
         }
     }
 
+    /// Coalesces selection changes and refreshes `selectedFlow` after the current update pass.
     private func scheduleSelectedFlowUpdate() {
         guard !isSelectedFlowUpdateScheduled else { return }
         isSelectedFlowUpdateScheduled = true
@@ -343,11 +450,13 @@ final class AppModel {
 
     // MARK: - Certificates
 
+    /// Reloads certificate information and trust status.
     func refreshCertificateStatus() {
         certificateInfo = certificateAuthority.currentInfo() ?? certificateAuthority.loadExisting()
         certificateStatus = trustManager.status(for: certificateInfo)
     }
 
+    /// Creates the root certificate when one does not exist yet.
     func createCertificateIfNeeded() {
         do {
             let info = try certificateAuthority.ensureCA()
@@ -358,6 +467,7 @@ final class AppModel {
         }
     }
 
+    /// Installs the root certificate and marks it as trusted.
     func installAndTrust() async {
         certificateError = nil
         certificateMessage = nil
@@ -380,6 +490,7 @@ final class AppModel {
         }
     }
 
+    /// Adds the root certificate to the login keychain without changing trust settings.
     func addToKeychainWithoutTrust() async {
         certificateError = nil
         certificateMessage = nil
@@ -394,6 +505,7 @@ final class AppModel {
         }
     }
 
+    /// Removes trust for the root certificate and deletes the stored CA.
     func resetCertificates() async {
         certificateError = nil
         certificateMessage = nil
@@ -410,6 +522,8 @@ final class AppModel {
         }
     }
 
+    /// Exports the root certificate with a save panel.
+    /// - Parameter format: Encoding of the exported file.
     func exportCertificate(format: CertificateExportFormat) {
         guard let info = certificateInfo else { return }
         let panel = NSSavePanel()
@@ -431,6 +545,8 @@ final class AppModel {
 
     // MARK: - SSL Proxying
 
+    /// Stores and persists a new SSL Proxying configuration.
+    /// - Parameter configuration: Configuration to sanitize, save, and apply.
     func updateSSLProxying(_ configuration: SSLProxyingConfiguration) {
         let sanitized = configuration.deduplicated()
         sslProxyingConfiguration = sanitized
@@ -439,6 +555,9 @@ final class AppModel {
         updateActiveTools()
     }
 
+    /// Reports whether SSL Proxying is enabled for a host.
+    /// - Parameter host: Host to look up.
+    /// - Returns: `true` when an enabled host rule matches.
     func isSSLProxyingEnabled(for host: String) -> Bool {
         let normalized = host.lowercased()
         return sslProxyingConfiguration.include.contains { rule in
@@ -446,6 +565,8 @@ final class AppModel {
         }
     }
 
+    /// Enables SSL Proxying for a host, adding a rule when none exists.
+    /// - Parameter host: Host to decrypt.
     func enableSSLProxying(for host: String) {
         guard !isSSLProxyingEnabled(for: host) else { return }
         var configuration = sslProxyingConfiguration
@@ -458,6 +579,8 @@ final class AppModel {
         updateSSLProxying(configuration)
     }
 
+    /// Toggles SSL Proxying for a host.
+    /// - Parameter host: Host to enable or disable.
     func toggleSSLProxying(for host: String) {
         if isSSLProxyingEnabled(for: host) {
             disableSSLProxying(for: host)
@@ -466,6 +589,8 @@ final class AppModel {
         }
     }
 
+    /// Removes SSL Proxying rules for a host.
+    /// - Parameter host: Host to stop decrypting.
     func disableSSLProxying(for host: String) {
         var configuration = sslProxyingConfiguration
         let normalized = host.lowercased()
@@ -473,6 +598,7 @@ final class AppModel {
         updateSSLProxying(configuration)
     }
 
+    /// Recomputes the names of features that are currently active.
     private func updateActiveTools() {
         var tools: [String] = []
         if sslProxyingConfiguration.isEnabled && !sslProxyingConfiguration.include.isEmpty {
@@ -486,6 +612,7 @@ final class AppModel {
 
     // MARK: - System proxy
 
+    /// Toggles the macOS system proxy on or off.
     func toggleSystemProxy() async {
         if isSystemProxyOn {
             await disableSystemProxy()
@@ -494,6 +621,7 @@ final class AppModel {
         }
     }
 
+    /// Points the macOS system proxy at this proxy.
     func enableSystemProxy() async {
         systemProxyError = nil
         systemProxyMessage = nil
@@ -511,6 +639,7 @@ final class AppModel {
         }
     }
 
+    /// Restores the macOS system proxy to its previous state.
     func disableSystemProxy() async {
         systemProxyError = nil
         systemProxyMessage = nil
@@ -524,6 +653,7 @@ final class AppModel {
         }
     }
 
+    /// Restores a system proxy left behind by a previous launch.
     func restoreSystemProxyIfNeeded() async {
         do {
             try await systemProxy.restoreIfNeededOnLaunch()
@@ -533,12 +663,14 @@ final class AppModel {
         refreshSystemProxyState()
     }
 
+    /// Refreshes `isSystemProxyOn` from the system proxy controller.
     func refreshSystemProxyState() {
         isSystemProxyOn = (try? systemProxy.isProxyActive(host: "127.0.0.1", port: listenPort)) ?? false
     }
 
     // MARK: - Simulators
 
+    /// Reloads the Simulator device list and selects booted devices by default.
     func refreshSimulators() async {
         simulatorError = nil
         xcrunAvailable = await simulatorService.isXcrunAvailable()
@@ -557,6 +689,7 @@ final class AppModel {
         }
     }
 
+    /// Installs the root certificate on the selected Simulators, booting them when needed.
     func prepareSimulators() async {
         simulatorError = nil
         simulatorMessage = nil
@@ -597,6 +730,7 @@ final class AppModel {
         }
     }
 
+    /// Reboots the selected Simulators so they pick up the installed certificate.
     func rebootSimulators() async {
         simulatorError = nil
         simulatorMessage = nil
@@ -621,11 +755,16 @@ final class AppModel {
 
     // MARK: - Edit and Repeat
 
+    /// Requests the Edit and Repeat window to open for a flow.
+    /// - Parameter flowID: Identifier of the flow to edit, or `nil` to do nothing.
     func requestEditRepeat(flowID: Int?) {
         guard let flowID else { return }
         editRepeatRequestID = flowID
     }
 
+    /// Sends a draft request through the request sender.
+    /// - Parameter draft: Request to send.
+    /// - Returns: The resulting flow, or `nil` when sending fails.
     func sendDraft(_ draft: RequestDraft) async -> Flow? {
         do {
             return try await requestSender.send(draft)
@@ -634,6 +773,8 @@ final class AppModel {
         }
     }
 
+    /// Replays an existing flow with its captured request.
+    /// - Parameter flow: Flow to repeat.
     func repeatFlow(_ flow: Flow) {
         let draft = RequestDraft.from(flow: flow)
         Task {
@@ -643,6 +784,7 @@ final class AppModel {
 
     // MARK: - Map Local
 
+    /// Reloads Map Local rules and the master switch from the rule store.
     func refreshMapLocalRules() {
         mapLocalRules = ruleStore.rules
         mapLocalEnabled = ruleStore.isEnabled
@@ -650,12 +792,17 @@ final class AppModel {
         updateActiveTools()
     }
 
+    /// Switches Map Local on or off.
+    /// - Parameter enabled: Whether Map Local should be active.
     func setMapLocalEnabled(_ enabled: Bool) {
         ruleStore.isEnabled = enabled
         refreshMapLocalRules()
     }
 
     @discardableResult
+    /// Adds a Map Local rule and selects it.
+    /// - Parameter rule: Rule to add.
+    /// - Returns: `true` when the rule was added.
     func addMapLocalRule(_ rule: MapLocalRule) -> Bool {
         let added = ruleStore.add(rule)
         if added {
@@ -666,12 +813,17 @@ final class AppModel {
     }
 
     @discardableResult
+    /// Replaces an existing Map Local rule.
+    /// - Parameter rule: Updated rule.
+    /// - Returns: `true` when the rule was found and updated.
     func updateMapLocalRule(_ rule: MapLocalRule) -> Bool {
         let updated = ruleStore.update(rule)
         refreshMapLocalRules()
         return updated
     }
 
+    /// Deletes a Map Local rule and clears its selection.
+    /// - Parameter id: Identifier of the rule to delete.
     func deleteMapLocalRule(id: UUID) {
         ruleStore.delete(id: id)
         if mapLocalSelectedRuleID == id {
@@ -680,21 +832,32 @@ final class AppModel {
         refreshMapLocalRules()
     }
 
+    /// Moves a Map Local rule within the list.
+    /// - Parameters:
+    ///   - from: Current index of the rule.
+    ///   - to: Destination index of the rule.
     func moveMapLocalRule(from: Int, to: Int) {
         ruleStore.move(from: from, to: to)
         refreshMapLocalRules()
     }
 
+    /// Enables or disables a Map Local rule.
+    /// - Parameters:
+    ///   - id: Identifier of the rule.
+    ///   - isEnabled: Whether the rule should apply.
     func setMapLocalRuleEnabled(id: UUID, isEnabled: Bool) {
         ruleStore.setEnabled(id: id, isEnabled: isEnabled)
         refreshMapLocalRules()
     }
 
+    /// Changes the default folder used for Map Local files.
+    /// - Parameter url: New default folder.
     func setMapLocalDefaultFolder(_ url: URL) {
         ruleStore.defaultFolder = url
         refreshMapLocalRules()
     }
 
+    /// Opens the default Map Local folder in Finder, creating it when missing.
     func revealMapLocalDefaultFolder() {
         let folder = ruleStore.ensureDefaultFolder()
         NSWorkspace.shared.activateFileViewerSelecting([folder])
@@ -704,6 +867,11 @@ final class AppModel {
     /// selects an existing rule for the same request or creates one pre-filled
     /// from the flow. Tools > Map Local… passes nil so opening the window never
     /// recreates a rule the user deleted.
+    /// Opens the rules window. When a flow is supplied (flow context menu),
+    /// selects an existing rule for the same request or creates one pre-filled
+    /// from the flow. Tools > Map Local… passes nil so opening the window never
+    /// recreates a rule the user deleted.
+    /// - Parameter flowID: Identifier of the flow to base a new rule on, or `nil`.
     func requestMapLocal(flowID: Int?) {
         if let flowID, let flow = flow(id: flowID) {
             let normalized = flow.request.url.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -719,6 +887,10 @@ final class AppModel {
         rulesWindowRequest += 1
     }
 
+    /// Builds a Map Local rule pre-filled from a captured flow.
+    /// - Parameter flow: Flow to copy the response from.
+    /// - Returns: A wildcard rule matching the flow's URL. Binary bodies are written
+    ///   to the default folder and referenced by file path.
     func makeMapLocalRule(from flow: Flow) -> MapLocalRule {
         let status = flow.response?.status ?? 200
         let headers = (flow.response?.headers ?? []).filter { header in
@@ -760,6 +932,10 @@ final class AppModel {
 
     /// Returns a warning when a rule matches HTTPS but SSL Proxying is not
     /// enabled for its host.
+    /// Returns a warning when a rule matches HTTPS but SSL Proxying is not
+    /// enabled for its host.
+    /// - Parameter rule: Rule to check.
+    /// - Returns: A warning message, or `nil` when the rule can apply.
     func mapLocalWarning(for rule: MapLocalRule) -> String? {
         guard rule.isHTTPS, let host = rule.host else { return nil }
         if sslProxying.shouldDecrypt(host: host, clientApp: "") {
@@ -768,6 +944,9 @@ final class AppModel {
         return "This rule matches HTTPS on \(host), but SSL Proxying is not enabled for that host. Enable SSL Proxying or the request will be tunnelled and the rule will not apply."
     }
 
+    /// Derives a file extension from a content type.
+    /// - Parameter contentType: MIME type of the body, or `nil`.
+    /// - Returns: A preferred filename extension, or `bin` when none is known.
     private func fileExtension(for contentType: String?) -> String {
         guard let contentType else { return "bin" }
         let mime = contentType.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? contentType
@@ -779,6 +958,8 @@ final class AppModel {
 
     // MARK: - Saved API calls
 
+    /// Saves a flow's request as a reusable API call.
+    /// - Parameter flow: Flow whose request should be saved.
     func saveAPICall(flow: Flow) {
         guard let saved = savedCallStore.save(flow: flow) else {
             showSavedCallMessage("Could not save the request.")
@@ -788,6 +969,8 @@ final class AppModel {
         showSavedCallMessage("Saved \(saved.name)")
     }
 
+    /// Shows a transient confirmation message for two seconds.
+    /// - Parameter message: Message to display.
     private func showSavedCallMessage(_ message: String) {
         savedCallMessage = message
         savedCallMessageTask?.cancel()
@@ -798,6 +981,8 @@ final class AppModel {
         }
     }
 
+    /// Deletes a saved API call and clears any selection pointing at it.
+    /// - Parameter id: Identifier of the saved call.
     func deleteSavedCall(id: UUID) {
         savedCallStore.delete(id: id)
         savedCalls = savedCallStore.calls
@@ -809,12 +994,16 @@ final class AppModel {
         }
     }
 
+    /// Reveals a saved call's file in Finder.
+    /// - Parameter id: Identifier of the saved call.
     func revealSavedCallInFinder(id: UUID) {
         NSWorkspace.shared.activateFileViewerSelecting([savedCallStore.fileURL(for: id)])
     }
 
     // MARK: - Store events
 
+    /// Applies a flow store event to the in-memory caches and the table.
+    /// - Parameter event: Change emitted by the flow store.
     private func handle(_ event: FlowStore.Event) {
         switch event {
         case .upsert(let flow):
@@ -887,6 +1076,8 @@ final class AppModel {
         }
     }
 
+    /// Rebuilds `flowIndex` entries from the given position to the end.
+    /// - Parameter start: Index in `flows` where the rebuild begins.
     private func rebuildFlowIndex(from start: Int) {
         guard start < flows.count else { return }
         for index in start..<flows.count {
@@ -894,6 +1085,8 @@ final class AppModel {
         }
     }
 
+    /// Rebuilds `visibleIndex` entries from the given position to the end.
+    /// - Parameter start: Index in `visibleFlows` where the rebuild begins.
     private func rebuildVisibleIndex(from start: Int) {
         guard start < visibleFlows.count else { return }
         for index in start..<visibleFlows.count {
@@ -901,6 +1094,8 @@ final class AppModel {
         }
     }
 
+    /// Increments the sidebar group counts for a flow.
+    /// - Parameter flow: Flow that was added.
     private func addToGroups(_ flow: Flow) {
         appCounts[flow.clientApp, default: 0] += 1
         let host = flow.host
@@ -909,6 +1104,8 @@ final class AppModel {
         }
     }
 
+    /// Decrements the sidebar group counts for a flow, removing empty groups.
+    /// - Parameter flow: Flow that was removed.
     private func removeFromGroups(_ flow: Flow) {
         if let count = appCounts[flow.clientApp] {
             if count <= 1 {
@@ -927,6 +1124,7 @@ final class AppModel {
         }
     }
 
+    /// Publishes sorted sidebar groups and the total flow count to observers.
     private func publishGroups() {
         appGroups = appCounts
             .map { SourceGroup(name: $0.key, count: $0.value) }
@@ -937,6 +1135,7 @@ final class AppModel {
         flowCount = flows.count
     }
 
+    /// Resolves `selectedFlow` from the current selection.
     private func updateSelectedFlow() {
         if sourceSelection == .savedAll {
             selectedFlow = nil

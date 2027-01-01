@@ -1,30 +1,52 @@
+//
+//  SimulatorKitTests.swift
+//  SimulatorKitTests
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import XCTest
 import os
 @testable import SimulatorKit
 
+/// Fake `simctl` runner that records issued commands and returns canned results.
 final class MockSimulatorRunner: SimulatorCommandRunning, @unchecked Sendable {
+    /// Mutable state protected by `state`.
     private struct State {
+        /// Argument lists of every command that was run.
         var commands: [[String]] = []
+        /// Result returned by the next command.
         var result: (status: Int32, output: String, error: String) = (0, "", "")
+        /// Error thrown by the next command, if any.
         var error: Error?
     }
 
+    /// Lock protecting all mutable state.
     private let state = OSAllocatedUnfairLock(initialState: State())
 
+    /// Result returned by the next command.
     var result: (status: Int32, output: String, error: String) {
         get { state.withLock { $0.result } }
         set { state.withLock { $0.result = newValue } }
     }
 
+    /// Error thrown by the next command, if any.
     var error: Error? {
         get { state.withLock { $0.error } }
         set { state.withLock { $0.error = newValue } }
     }
 
+    /// Argument lists of every command that was run.
     var commands: [[String]] {
         state.withLock { $0.commands }
     }
 
+    /// Records the command and returns the configured result or throws the configured error.
+    /// - Parameters:
+    ///   - executable: Executable name passed by the service.
+    ///   - arguments: Arguments passed by the service.
+    /// - Returns: The configured status, output, and error text.
+    /// - Throws: The configured error, when one is set.
     func run(_ executable: String, arguments: [String]) async throws -> (status: Int32, output: String, error: String) {
         let (result, error) = state.withLock { state -> ((Int32, String, String), Error?) in
             state.commands.append(arguments)
@@ -37,7 +59,9 @@ final class MockSimulatorRunner: SimulatorCommandRunning, @unchecked Sendable {
     }
 }
 
+/// Tests for Simulator device parsing and `simctl` command construction.
 final class SimulatorKitTests: XCTestCase {
+    /// Sample `simctl list devices --json` output covering two runtimes.
     private let sampleJSON = """
     {
       "devices": {
@@ -67,6 +91,7 @@ final class SimulatorKitTests: XCTestCase {
     }
     """
 
+    /// Verifies device JSON is parsed into names, runtimes, and boot/availability flags.
     func testParseDevices() throws {
         let devices = try SimulatorService.parseDevices(sampleJSON)
         XCTAssertEqual(devices.count, 3)
@@ -82,6 +107,7 @@ final class SimulatorKitTests: XCTestCase {
         XCTAssertTrue(iphone14.isShutdown)
     }
 
+    /// Verifies listing devices runs `simctl list devices --json` and returns the parsed devices.
     func testListDevices() async throws {
         let runner = MockSimulatorRunner()
         runner.result = (0, sampleJSON, "")
@@ -91,6 +117,7 @@ final class SimulatorKitTests: XCTestCase {
         XCTAssertEqual(runner.commands.first, ["simctl", "list", "devices", "--json"])
     }
 
+    /// Verifies installing the root certificate runs the `simctl keychain add-root-cert` command.
     func testInstallRootCertificate() async throws {
         let runner = MockSimulatorRunner()
         let service = SimulatorService(runner: runner)
@@ -98,6 +125,7 @@ final class SimulatorKitTests: XCTestCase {
         XCTAssertEqual(runner.commands.first, ["simctl", "keychain", "AAAA-1111", "add-root-cert", "/tmp/ca.pem"])
     }
 
+    /// Verifies booting and rebooting issue the expected `simctl` commands in order.
     func testBootAndReboot() async throws {
         let runner = MockSimulatorRunner()
         let service = SimulatorService(runner: runner)
@@ -111,6 +139,7 @@ final class SimulatorKitTests: XCTestCase {
         ])
     }
 
+    /// Verifies a failing `simctl` command surfaces its error text as a simulator error.
     func testCommandFailure() async throws {
         let runner = MockSimulatorRunner()
         runner.result = (1, "", "Invalid device: NOPE")
@@ -123,6 +152,7 @@ final class SimulatorKitTests: XCTestCase {
         }
     }
 
+    /// Verifies availability detection reports false when the `xcrun` path does not exist.
     func testXcrunMissing() async {
         let runner = MockSimulatorRunner()
         let service = SimulatorService(runner: runner, xcrunPath: "/nonexistent/xcrun")

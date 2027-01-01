@@ -1,3 +1,10 @@
+//
+//  KeychainStore.swift
+//  CertificateKit
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 import Security
 import os
@@ -6,6 +13,11 @@ import os
 // `SecKeychain` API, but there is no non-deprecated replacement for opening a
 // custom keychain file. Bind the symbol directly so the legacy path keeps
 // working without a deprecation warning.
+/// Opens a keychain file at the given path.
+/// - Parameters:
+///   - path: POSIX path of the keychain file.
+///   - keychain: Receives the opened keychain reference.
+/// - Returns: `errSecSuccess` when the keychain was opened.
 @_silgen_name("SecKeychainOpen")
 private func secKeychainOpen(
     _ path: UnsafePointer<CChar>,
@@ -14,11 +26,17 @@ private func secKeychainOpen(
 
 // `SecKeychainSetUserInteractionAllowed` is also deprecated, but it is the only
 // way to probe keychain access without showing the system password prompt.
+/// Reads the current keychain user-interaction setting.
+/// - Parameter allowed: Receives whether user interaction is currently allowed.
+/// - Returns: `errSecSuccess` when the setting was read.
 @_silgen_name("SecKeychainGetUserInteractionAllowed")
 private func secKeychainGetUserInteractionAllowed(
     _ allowed: UnsafeMutablePointer<DarwinBoolean>
 ) -> OSStatus
 
+/// Changes the keychain user-interaction setting.
+/// - Parameter allowed: Whether keychain calls may prompt the user.
+/// - Returns: `errSecSuccess` when the setting was applied.
 @_silgen_name("SecKeychainSetUserInteractionAllowed")
 private func secKeychainSetUserInteractionAllowed(
     _ allowed: DarwinBoolean
@@ -31,10 +49,14 @@ public struct KeychainStore: Sendable {
     /// Path to a custom keychain file. `nil` uses the user's default keychain.
     public var keychainPath: String?
 
+    /// Store backed by the user's default login keychain.
     public static let login = KeychainStore(keychainPath: nil)
 
+    /// Lock serializing changes to the process-wide interaction setting.
     private static let interactionLock = OSAllocatedUnfairLock(initialState: ())
 
+    /// Creates a store for the given keychain file.
+    /// - Parameter keychainPath: Path to a custom keychain file, or `nil` for the default keychain.
     public init(keychainPath: String? = nil) {
         self.keychainPath = keychainPath
     }
@@ -54,6 +76,9 @@ public struct KeychainStore: Sendable {
         return try body()
     }
 
+    /// Opens the configured custom keychain file.
+    /// - Returns: The opened keychain, or `nil` when the default keychain is used.
+    /// - Throws: A `CertificateKitError` when the keychain file cannot be opened.
     private func openKeychain() throws -> SecKeychain? {
         guard let keychainPath else { return nil }
         var keychain: SecKeychain?
@@ -66,6 +91,12 @@ public struct KeychainStore: Sendable {
 
     // MARK: - Keys
 
+    /// Generates a P-256 private key and stores it in the keychain.
+    /// - Parameters:
+    ///   - tag: Application tag identifying the key.
+    ///   - label: Human-readable label for the key.
+    /// - Returns: The stored private key reference.
+    /// - Throws: A `CertificateKitError` when generation fails.
     public func addKey(tag: String, label: String) throws -> SecKey {
         var attributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
@@ -85,6 +116,10 @@ public struct KeychainStore: Sendable {
         return key
     }
 
+    /// Looks up a private key by its application tag.
+    /// - Parameter tag: Application tag identifying the key.
+    /// - Returns: The private key, or `nil` when no matching key exists.
+    /// - Throws: A `CertificateKitError` when the keychain query fails.
     public func loadKey(tag: String) throws -> SecKey? {
         var query: [String: Any] = [
             kSecClass as String: kSecClassKey,
@@ -107,6 +142,9 @@ public struct KeychainStore: Sendable {
         return (item as! SecKey)
     }
 
+    /// Deletes a private key by its application tag.
+    /// - Parameter tag: Application tag identifying the key.
+    /// - Throws: A `CertificateKitError` when the keychain delete fails.
     public func deleteKey(tag: String) throws {
         var query: [String: Any] = [
             kSecClass as String: kSecClassKey,
@@ -123,6 +161,12 @@ public struct KeychainStore: Sendable {
 
     // MARK: - Certificates
 
+    /// Adds a DER-encoded certificate to the keychain.
+    /// - Parameters:
+    ///   - der: DER-encoded certificate data.
+    ///   - label: Human-readable label for the certificate.
+    /// - Returns: The added certificate reference.
+    /// - Throws: A `CertificateKitError` when the data is invalid or the add fails.
     @discardableResult
     public func addCertificate(der: Data, label: String) throws -> SecCertificate {
         guard let certificate = SecCertificateCreateWithData(nil, der as CFData) else {
@@ -143,6 +187,10 @@ public struct KeychainStore: Sendable {
         return certificate
     }
 
+    /// Looks up a certificate by its label.
+    /// - Parameter label: Label the certificate was stored with.
+    /// - Returns: The certificate, or `nil` when no matching certificate exists.
+    /// - Throws: A `CertificateKitError` when the keychain query fails.
     public func loadCertificate(label: String) throws -> SecCertificate? {
         var query: [String: Any] = [
             kSecClass as String: kSecClassCertificate,
@@ -164,6 +212,9 @@ public struct KeychainStore: Sendable {
         return (item as! SecCertificate)
     }
 
+    /// Deletes a certificate by its label.
+    /// - Parameter label: Label the certificate was stored with.
+    /// - Throws: A `CertificateKitError` when the keychain delete fails.
     public func deleteCertificate(label: String) throws {
         var query: [String: Any] = [
             kSecClass as String: kSecClassCertificate,

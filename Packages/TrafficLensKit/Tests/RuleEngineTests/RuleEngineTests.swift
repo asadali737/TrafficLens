@@ -1,14 +1,30 @@
+//
+//  RuleEngineTests.swift
+//  RuleEngineTests
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import XCTest
 import FlowStore
 import RuleEngine
 
+/// Tests for Map Local rule matching, response sources, rule storage, and message codecs.
 final class RuleEngineTests: XCTestCase {
     // MARK: - Helpers
 
+    /// Builds a recorded request with the given URL and method.
+    /// - Parameters:
+    ///   - url: Request URL.
+    ///   - method: HTTP method.
+    /// - Returns: A recorded request with no headers.
     private func makeRequest(_ url: String, method: String = "GET") -> RecordedRequest {
         RecordedRequest(method: method, url: url, protocolVersion: "HTTP/1.1", headers: [])
     }
 
+    /// Creates a temporary directory that is removed after the test.
+    /// - Returns: URL of the created directory.
+    /// - Throws: An error when the directory cannot be created.
     private func makeTempDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("RuleEngineTests-\(UUID().uuidString)", isDirectory: true)
@@ -19,12 +35,18 @@ final class RuleEngineTests: XCTestCase {
         return url
     }
 
+    /// Looks up a header value case-insensitively.
+    /// - Parameters:
+    ///   - name: Header name to find.
+    ///   - headers: Headers to search.
+    /// - Returns: The first matching header value, or `nil` when absent.
     private func header(_ name: String, in headers: [HeaderField]) -> String? {
         headers.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.value
     }
 
     // MARK: - Matching
 
+    /// Verifies wildcard patterns match case-insensitively and single-character wildcards match one character.
     func testWildcardMatching() {
         let rule = MapLocalRule(name: "Users", pattern: "https://api.example.com/v1/*")
         XCTAssertTrue(rule.matches(url: "https://api.example.com/v1/users?page=2", method: "GET"))
@@ -37,6 +59,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertFalse(single.matches(url: "https://example.com/item/77", method: "GET"))
     }
 
+    /// Verifies the include-query option decides whether the query string must match.
     func testIncludeQueryOption() {
         let withQuery = MapLocalRule(name: "With", pattern: "https://example.com/search?q=swift", includeQuery: true)
         XCTAssertTrue(withQuery.matches(url: "https://example.com/search?q=swift", method: "GET"))
@@ -48,6 +71,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertTrue(withoutQuery.matches(url: "https://example.com/search", method: "GET"))
     }
 
+    /// Verifies regex patterns match URLs and invalid regexes never match.
     func testRegexMatching() {
         let rule = MapLocalRule(
             name: "Regex",
@@ -62,6 +86,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertFalse(broken.matches(url: "https://api.example.com/v2/users", method: "GET"))
     }
 
+    /// Verifies the method filter matches case-insensitively and `Any` matches every method.
     func testMethodFilter() {
         let getOnly = MapLocalRule(name: "GET", pattern: "https://example.com/*", method: "GET")
         XCTAssertTrue(getOnly.matches(url: "https://example.com/a", method: "GET"))
@@ -72,11 +97,13 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertTrue(any.matches(url: "https://example.com/a", method: "DELETE"))
     }
 
+    /// Verifies a disabled rule never matches a request.
     func testDisabledRuleDoesNotMatch() {
         let rule = MapLocalRule(isEnabled: false, name: "Off", pattern: "https://example.com/*")
         XCTAssertFalse(rule.matches(url: "https://example.com/a", method: "GET"))
     }
 
+    /// Verifies the scheme and host derived from a pattern, including wildcard hosts.
     func testHostAndHTTPS() {
         let https = MapLocalRule(name: "HTTPS", pattern: "https://api.example.com/v1/*")
         XCTAssertTrue(https.isHTTPS)
@@ -93,6 +120,7 @@ final class RuleEngineTests: XCTestCase {
 
     // MARK: - Message source
 
+    /// Verifies a message source serves its status, headers, and body while dropping framing headers.
     func testMessageSourceServesStatusHeadersAndBody() {
         let rule = MapLocalRule(
             name: "Failure",
@@ -121,6 +149,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertNil(override.errorMessage)
     }
 
+    /// Verifies a message source without a Content-Type defaults to JSON or plain text.
     func testMessageSourceDefaultsContentType() {
         let jsonRule = MapLocalRule(name: "JSON", pattern: "https://example.com/*", body: "{\"a\":1}")
         let json = MapLocalResponder().respond(rule: jsonRule, request: makeRequest("https://example.com/a"))
@@ -131,6 +160,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(header("Content-Type", in: text.headers), "text/plain; charset=utf-8")
     }
 
+    /// Verifies Content-Length is computed from UTF-8 byte count rather than character count.
     func testContentLengthUsesUTF8ByteCount() {
         let body = "héllo 🌍"
         let rule = MapLocalRule(name: "Unicode", pattern: "https://example.com/*", body: body)
@@ -140,6 +170,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertNotEqual(Data(body.utf8).count, body.count)
     }
 
+    /// Verifies out-of-range status codes are clamped to 100...599.
     func testStatusClamped() {
         let low = MapLocalRule(name: "Low", pattern: "https://example.com/*", status: 42)
         let lowOverride = MapLocalResponder().respond(rule: low, request: makeRequest("https://example.com/a"))
@@ -150,6 +181,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(highOverride.status, 599)
     }
 
+    /// Verifies negative delays are clamped to zero while positive delays are preserved.
     func testDelayClamped() {
         let negative = MapLocalRule(name: "Negative", pattern: "https://example.com/*", delayMilliseconds: -50)
         let negativeOverride = MapLocalResponder().respond(rule: negative, request: makeRequest("https://example.com/a"))
@@ -162,6 +194,7 @@ final class RuleEngineTests: XCTestCase {
 
     // MARK: - File source
 
+    /// Verifies a file source reads the file on every request so edits are picked up.
     func testFileSourceReadsAtRequestTime() throws {
         let directory = try makeTempDirectory()
         let file = directory.appendingPathComponent("response.json")
@@ -188,6 +221,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(header("Content-Length", in: second.headers), "\(Data("{\"version\":2}".utf8).count)")
     }
 
+    /// Verifies a `<FILE_URL>` body directive serves the referenced file.
     func testFileURLDirective() throws {
         let directory = try makeTempDirectory()
         let file = directory.appendingPathComponent("payload.txt")
@@ -208,6 +242,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertNil(override.errorMessage)
     }
 
+    /// Verifies a missing file returns 502 with an error message and matching Content-Length.
     func testMissingFileReturns502AndFlagsError() {
         let rule = MapLocalRule(
             name: "Missing",
@@ -223,6 +258,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(header("Content-Length", in: override.headers), "\(override.body.count)")
     }
 
+    /// Verifies a file source with no path returns 502 and flags an error.
     func testFileSourceWithoutPathReturns502() {
         let rule = MapLocalRule(name: "No Path", pattern: "https://example.com/*", source: .file)
         let override = MapLocalResponder().respond(rule: rule, request: makeRequest("https://example.com/a"))
@@ -232,6 +268,7 @@ final class RuleEngineTests: XCTestCase {
 
     // MARK: - Directory source
 
+    /// Verifies a directory source maps request paths to files and serves index files for folders.
     func testDirectorySourceMapsPath() throws {
         let directory = try makeTempDirectory()
         let users = directory.appendingPathComponent("users", isDirectory: true)
@@ -262,6 +299,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertNotNil(missing.errorMessage)
     }
 
+    /// Verifies encoded and plain path traversal attempts are rejected with 403.
     func testDirectoryBlocksTraversal() throws {
         let root = try makeTempDirectory()
         let folder = root.appendingPathComponent("public", isDirectory: true)
@@ -300,6 +338,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(inside.body, Data("inside".utf8))
     }
 
+    /// Verifies a symlink pointing outside the served folder is rejected with 403.
     func testDirectoryBlocksSymlinkEscape() throws {
         let root = try makeTempDirectory()
         let folder = root.appendingPathComponent("public", isDirectory: true)
@@ -325,6 +364,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertNotNil(override.errorMessage)
     }
 
+    /// Verifies a directory source with no folder returns 502 and flags an error.
     func testDirectoryWithoutFolderReturns502() {
         let rule = MapLocalRule(
             name: "No Folder",
@@ -338,6 +378,7 @@ final class RuleEngineTests: XCTestCase {
 
     // MARK: - Rule store
 
+    /// Verifies the first enabled matching rule wins and disabling it stops matching.
     func testFirstEnabledMatchWins() {
         let directory = try? makeTempDirectory()
         let store = RuleStore(
@@ -357,6 +398,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertNil(store.override(for: request))
     }
 
+    /// Verifies duplicate patterns are rejected on add and update, ignoring case and whitespace.
     func testDuplicatePatternsAreRejected() throws {
         let directory = try makeTempDirectory()
         let store = RuleStore(
@@ -380,6 +422,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertTrue(store.update(edited))
     }
 
+    /// Verifies loading persisted rules keeps only the first rule for a duplicate pattern.
     func testLoadDeduplicatesPersistedPatterns() throws {
         let directory = try makeTempDirectory()
         let fileURL = directory.appendingPathComponent("rules.json")
@@ -398,6 +441,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(store.rules.map(\.name), ["Enabled"])
     }
 
+    /// Verifies the master switch disables and re-enables every rule.
     func testMasterSwitchDisablesAll() {
         let directory = try? makeTempDirectory()
         let store = RuleStore(
@@ -416,6 +460,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertNotNil(store.override(for: request))
     }
 
+    /// Verifies rules, the master switch, and the default folder survive a save and reload.
     func testPersistenceRoundTrip() throws {
         let directory = try makeTempDirectory()
         let fileURL = directory.appendingPathComponent("rules.json")
@@ -444,6 +489,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(reloaded.defaultFolder.path, folder.path)
     }
 
+    /// Verifies rules can be reordered and deleted by identifier.
     func testDuplicateReorderDelete() throws {
         let directory = try makeTempDirectory()
         let store = RuleStore(
@@ -464,6 +510,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(store.rules.map(\.name), ["C", "A"])
     }
 
+    /// Verifies the default folder is created on disk when missing.
     func testDefaultFolderIsCreated() throws {
         let directory = try makeTempDirectory()
         let folder = directory.appendingPathComponent("generated", isDirectory: true)
@@ -479,6 +526,7 @@ final class RuleEngineTests: XCTestCase {
 
     // MARK: - Message codec
 
+    /// Verifies a message encodes to HTTP text and decodes back with the same fields.
     func testMessageCodecRoundTrip() throws {
         let headers = [
             HeaderField(name: "Content-Type", value: "application/json"),
@@ -498,6 +546,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(decoded.body, "{\"ok\":true}")
     }
 
+    /// Verifies CRLF line endings and a missing reason phrase decode with a default reason.
     func testMessageCodecAcceptsCRLFAndMissingReason() throws {
         let text = "HTTP/1.1 204\r\nX-A: 1\r\n\r\n"
         let decoded = try MapLocalMessageCodec.decode(text)
@@ -507,6 +556,7 @@ final class RuleEngineTests: XCTestCase {
         XCTAssertEqual(decoded.body, "")
     }
 
+    /// Verifies malformed messages fail with the matching codec error.
     func testMessageCodecRejectsInvalidMessages() {
         XCTAssertThrowsError(try MapLocalMessageCodec.decode("")) { error in
             XCTAssertEqual(error as? MapLocalMessageError, .missingStatusLine)
@@ -522,6 +572,7 @@ final class RuleEngineTests: XCTestCase {
         }
     }
 
+    /// Verifies `<FILE_URL>` directives are extracted and empty or absent directives return `nil`.
     func testFileURLDirectiveParsing() {
         XCTAssertEqual(
             MapLocalMessageCodec.fileURL(in: "prefix\n<FILE_URL=\"~/data/file.json\">\nsuffix"),
@@ -537,6 +588,7 @@ final class RuleEngineTests: XCTestCase {
 
     // MARK: - JSON validation
 
+    /// Verifies JSON validation, detection, and pretty formatting behave as expected.
     func testJSONValidationAndFormatting() {
         XCTAssertNil(JSONBodyValidator.validate(""))
         XCTAssertNil(JSONBodyValidator.validate("{\"a\":1}"))

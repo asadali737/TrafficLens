@@ -1,3 +1,10 @@
+//
+//  TLSHandshakeHandler.swift
+//  ProxyCore
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 import NIOCore
 import NIOSSL
@@ -7,12 +14,20 @@ import FlowStore
 /// Observes the TLS handshake on an upstream connection and reports the
 /// negotiated version and server certificate, or the handshake error.
 public final class TLSHandshakeHandler: ChannelInboundHandler, @unchecked Sendable {
+    /// Inbound data type handled by this handler.
     public typealias InboundIn = ByteBuffer
 
+    /// Called once with the negotiated version and server certificate.
     private let onComplete: @Sendable (TLSVersion?, NIOSSLCertificate?) -> Void
+    /// Called once when the handshake fails.
     private let onFailure: @Sendable (Error) -> Void
+    /// Whether a result has already been reported.
     private var finished = false
 
+    /// Creates a handler that reports the outcome of an upstream TLS handshake.
+    /// - Parameters:
+    ///   - onComplete: Called with the negotiated version and server certificate.
+    ///   - onFailure: Called when the handshake fails.
     public init(
         onComplete: @escaping @Sendable (TLSVersion?, NIOSSLCertificate?) -> Void,
         onFailure: @escaping @Sendable (Error) -> Void
@@ -21,6 +36,10 @@ public final class TLSHandshakeHandler: ChannelInboundHandler, @unchecked Sendab
         self.onFailure = onFailure
     }
 
+    /// Reports the handshake result when the TLS handshake completes.
+    /// - Parameters:
+    ///   - context: The handler context.
+    ///   - event: The inbound user event.
     public func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
         if let tlsEvent = event as? TLSUserEvent, case .handshakeCompleted = tlsEvent, !finished {
             finished = true
@@ -32,6 +51,10 @@ public final class TLSHandshakeHandler: ChannelInboundHandler, @unchecked Sendab
         context.fireUserInboundEventTriggered(event)
     }
 
+    /// Reports the error as a handshake failure when no result was reported yet.
+    /// - Parameters:
+    ///   - context: The handler context.
+    ///   - error: The caught error.
     public func errorCaught(context: ChannelHandlerContext, error: Error) {
         if !finished {
             finished = true
@@ -45,15 +68,29 @@ public final class TLSHandshakeHandler: ChannelInboundHandler, @unchecked Sendab
 /// If the client rejects the generated certificate (for example because of
 /// certificate pinning), a failed flow is recorded with a clear message.
 final class MITMClientHandshakeHandler: ChannelInboundHandler, @unchecked Sendable {
+    /// Inbound data type handled by this handler.
     typealias InboundIn = ByteBuffer
 
+    /// Target host name of the decrypted connection.
     private let host: String
+    /// Target port of the decrypted connection.
     private let port: Int
+    /// Name of the app that opened the connection.
     private let clientApp: String
+    /// Store that receives the failed flow.
     private let store: FlowStore
+    /// Whether flow recording is currently enabled.
     private let isRecording: () -> Bool
+    /// Whether the handshake has already completed or failed.
     private var finished = false
 
+    /// Creates a handler that records client-side handshake failures.
+    /// - Parameters:
+    ///   - host: Target host name.
+    ///   - port: Target port.
+    ///   - clientApp: Name of the app that opened the connection.
+    ///   - store: Store that receives the failed flow.
+    ///   - isRecording: Returns whether flow recording is enabled.
     init(host: String, port: Int, clientApp: String, store: FlowStore, isRecording: @escaping () -> Bool) {
         self.host = host
         self.port = port
@@ -62,6 +99,10 @@ final class MITMClientHandshakeHandler: ChannelInboundHandler, @unchecked Sendab
         self.isRecording = isRecording
     }
 
+    /// Marks the handshake as complete when the TLS handshake finishes.
+    /// - Parameters:
+    ///   - context: The handler context.
+    ///   - event: The inbound user event.
     public func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
         if let tlsEvent = event as? TLSUserEvent, case .handshakeCompleted = tlsEvent {
             finished = true
@@ -69,6 +110,10 @@ final class MITMClientHandshakeHandler: ChannelInboundHandler, @unchecked Sendab
         context.fireUserInboundEventTriggered(event)
     }
 
+    /// Records a failed flow when the handshake errors before completing.
+    /// - Parameters:
+    ///   - context: The handler context.
+    ///   - error: The caught error.
     public func errorCaught(context: ChannelHandlerContext, error: Error) {
         if !finished {
             finished = true
@@ -77,6 +122,8 @@ final class MITMClientHandshakeHandler: ChannelInboundHandler, @unchecked Sendab
         context.fireErrorCaught(error)
     }
 
+    /// Records a failed flow when the client closes the connection mid-handshake.
+    /// - Parameter context: The handler context.
     func channelInactive(context: ChannelHandlerContext) {
         if !finished {
             finished = true
@@ -85,6 +132,8 @@ final class MITMClientHandshakeHandler: ChannelInboundHandler, @unchecked Sendab
         context.fireChannelInactive()
     }
 
+    /// Stores a failed flow describing the client-side handshake failure.
+    /// - Parameter error: The handshake error, or `nil` when the client disconnected.
     private func recordFailure(_ error: Error?) {
         guard isRecording() else { return }
         let detail = error?.localizedDescription ?? "The client closed the connection during the TLS handshake."

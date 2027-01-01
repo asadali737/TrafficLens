@@ -1,3 +1,10 @@
+//
+//  DNSResolver.swift
+//  ProxyCore
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 import NIOCore
 import Darwin
@@ -5,6 +12,12 @@ import Darwin
 /// Resolves a host to all usable socket addresses. Runs on a thread pool, never
 /// on an event loop.
 public enum DNSResolver {
+    /// Resolves a host to socket addresses, accepting literal IP addresses as-is.
+    /// - Parameters:
+    ///   - host: Host name or IP address to resolve.
+    ///   - port: Port applied to every returned address.
+    /// - Returns: All usable addresses, IPv4 and IPv6.
+    /// - Throws: `ProxyError.dnsFailure` when the lookup fails or returns no addresses.
     public static func resolve(host: String, port: Int) throws -> [SocketAddress] {
         if let address = try? SocketAddress(ipAddress: host, port: port) {
             return [address]

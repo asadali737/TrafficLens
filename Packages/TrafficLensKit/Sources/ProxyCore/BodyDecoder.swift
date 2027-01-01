@@ -1,3 +1,10 @@
+//
+//  BodyDecoder.swift
+//  ProxyCore
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import Foundation
 import Compression
 import zlib
@@ -7,6 +14,10 @@ import zlib
 public enum BodyDecoder {
     /// Decodes a body according to a `Content-Encoding` header value.
     /// Returns nil when the encoding is unknown or the data is corrupt.
+    /// - Parameters:
+    ///   - data: The encoded body bytes.
+    ///   - contentEncoding: The `Content-Encoding` header value, possibly a list.
+    /// - Returns: The decoded bytes, or `nil` when decoding fails.
     public static func decode(data: Data, contentEncoding: String) -> Data? {
         let encodings = contentEncoding
             .split(separator: ",")
@@ -38,6 +49,11 @@ public enum BodyDecoder {
     }
 
     /// Decodes using the `Content-Encoding` header of a response, if present.
+    /// - Parameters:
+    ///   - data: The encoded body bytes.
+    ///   - headers: Response headers to search for `Content-Encoding`.
+    /// - Returns: The decoded bytes, the original bytes when no header is present,
+    ///   or `nil` when decoding fails.
     public static func decode(data: Data, headers: [(name: String, value: String)]) -> Data? {
         guard let encoding = headers.first(where: { $0.name.caseInsensitiveCompare("Content-Encoding") == .orderedSame })?.value else {
             return data
@@ -47,6 +63,11 @@ public enum BodyDecoder {
 
     // MARK: - zlib (gzip and deflate)
 
+    /// Inflates a zlib stream using the given window size.
+    /// - Parameters:
+    ///   - data: The compressed bytes.
+    ///   - windowBits: zlib window size, including the gzip or auto-detect flags.
+    /// - Returns: The inflated bytes, or `nil` when the stream is invalid.
     private static func inflateZlib(_ data: Data, windowBits: Int32) -> Data? {
         guard !data.isEmpty else { return nil }
         var stream = z_stream()
@@ -88,6 +109,9 @@ public enum BodyDecoder {
 
     // MARK: - Brotli
 
+    /// Decompresses a Brotli stream using the system compression framework.
+    /// - Parameter data: The compressed bytes.
+    /// - Returns: The decompressed bytes, or `nil` when the stream is invalid.
     private static func brotliDecode(_ data: Data) -> Data? {
         guard !data.isEmpty else { return nil }
         // The imported C struct has non-optional pointers; compression_stream_init

@@ -1,3 +1,10 @@
+//
+//  generate_icon.swift
+//  TrafficLens
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import AppKit
 import Foundation
 
@@ -5,12 +12,17 @@ import Foundation
 // magnifying lens containing a request arrow and a response arrow.
 // Usage: swift generate_icon.swift <output-directory>
 
+/// Directory the icon files are written to, taken from the first argument or
+/// the current working directory.
 let outputDirectory = CommandLine.arguments.count > 1
     ? URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
     : URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
 
 try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
+/// Draws the TrafficLens icon at the given size.
+/// - Parameter size: Width and height of the image in points.
+/// - Returns: The rendered icon image.
 func drawIcon(size: CGFloat) -> NSImage {
     let image = NSImage(size: NSSize(width: size, height: size))
     image.lockFocus()
@@ -92,6 +104,11 @@ func drawIcon(size: CGFloat) -> NSImage {
     return image
 }
 
+/// Renders an image into PNG data at a square pixel size.
+/// - Parameters:
+///   - image: The image to rasterise.
+///   - pixelSize: Width and height of the output in pixels.
+/// - Returns: The PNG data, or `nil` when the bitmap or encoding could not be created.
 func pngData(from image: NSImage, pixelSize: Int) -> Data? {
     guard let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil,
@@ -113,6 +130,7 @@ func pngData(from image: NSImage, pixelSize: Int) -> Data? {
     return rep.representation(using: .png, properties: [:])
 }
 
+/// File name and pixel size of each icon variant to write.
 let sizes: [(name: String, pixels: Int)] = [
     ("icon_16x16.png", 16),
     ("icon_16x16@2x.png", 32),
@@ -126,6 +144,7 @@ let sizes: [(name: String, pixels: Int)] = [
     ("icon_512x512@2x.png", 1024)
 ]
 
+/// The 1024-point master image every icon variant is rendered from.
 let master = drawIcon(size: 1024)
 for entry in sizes {
     guard let data = pngData(from: master, pixelSize: entry.pixels) else {

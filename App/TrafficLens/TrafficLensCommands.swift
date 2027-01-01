@@ -1,10 +1,21 @@
+//
+//  TrafficLensCommands.swift
+//  TrafficLens
+//
+//  Created by Asad Ali on 01/01/2027.
+//
+
 import SwiftUI
 import AppKit
 
+/// Menu bar commands for session control, tools, and settings windows.
 struct TrafficLensCommands: Commands {
+    /// Root model the commands act on.
     let model: AppModel
+    /// Opens the app's secondary windows.
     @Environment(\.openWindow) private var openWindow
 
+    /// The command menus added to the menu bar.
     var body: some Commands {
         CommandMenu("Session") {
             Button(model.isRecording ? "Pause Recording" : (model.keychainAccessRequired ? "Start Recording" : "Resume Recording")) {
