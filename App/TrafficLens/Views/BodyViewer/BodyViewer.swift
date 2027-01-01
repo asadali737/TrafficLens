@@ -45,8 +45,7 @@ struct BodyViewer: View {
                     searchToken: $searchToken,
                     availableModes: availableModes,
                     decoded: decoded,
-                    format: format,
-                    textDisplayLimit: textDisplayLimit
+                    format: format
                 )
                 Divider()
                 BodyViewerContent(

@@ -36,7 +36,7 @@ struct RequestPane: View {
                     contentEncoding: flow.request.header("Content-Encoding")
                 )
             case .raw:
-                TextViewRepresentable(text: RawMessage.request(flow))
+                TextViewRepresentable(text: RawMessage.request(flow), highlighting: .rawHTTP)
             case .summary:
                 SummaryView(flow: flow)
             }

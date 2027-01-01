@@ -33,7 +33,7 @@ struct ResponsePane: View {
                         contentEncoding: response.header("Content-Encoding")
                     )
                 case .raw:
-                    TextViewRepresentable(text: RawMessage.response(flow))
+                    TextViewRepresentable(text: RawMessage.response(flow), highlighting: .rawHTTP)
                 }
             } else if let error = flow.error {
                 ContentUnavailableView(

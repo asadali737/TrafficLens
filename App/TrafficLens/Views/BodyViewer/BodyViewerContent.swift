@@ -54,7 +54,8 @@ struct BodyViewerContent: View {
             TextViewRepresentable(
                 text: prettyJSON,
                 searchText: searchText,
-                searchToken: searchToken
+                searchToken: searchToken,
+                highlighting: .json
             )
         case .xml:
             TextViewRepresentable(

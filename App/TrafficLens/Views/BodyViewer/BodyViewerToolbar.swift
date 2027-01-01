@@ -23,8 +23,6 @@ struct BodyViewerToolbar: View {
     let decoded: Data
     /// Detected format of the body.
     let format: BodyFormat
-    /// Maximum number of bytes rendered in text modes.
-    let textDisplayLimit: Int
 
     /// Message shown in the export failure alert, or `nil` when no alert is shown.
     @State private var exportError: String?
@@ -93,18 +91,7 @@ struct BodyViewerToolbar: View {
             pasteboard.writeObjects([image])
             return
         }
-        let text: String
-        switch mode {
-        case .hex:
-            text = HexDump.string(from: decoded)
-        case .tree:
-            text = JSONPrettyPrinter.pretty(decoded) ?? BodyText.display(decoded)
-        case .image:
-            text = BodyText.display(decoded)
-        case .pretty:
-            text = format.prettyText(decoded, limit: textDisplayLimit)
-        }
-        pasteboard.setString(text, forType: .string)
+        pasteboard.setString(BodyText.original(decoded), forType: .string)
     }
 
     /// Prompts for a destination and writes the decoded body bytes to disk.
