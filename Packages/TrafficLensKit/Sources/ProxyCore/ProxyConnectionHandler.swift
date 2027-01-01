@@ -398,6 +398,10 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         return ("Unknown", true)
     }
 
+    /// Resolves the client app name for a CONNECT tunnel from the client's local port.
+    /// - Parameters:
+    ///   - channel: Client channel whose remote address identifies the connection.
+    ///   - completion: Called with the app name, or `"Unknown"` when it cannot be resolved.
     private func resolveAppForConnect(channel: Channel, completion: @escaping @Sendable (String) -> Void) {
         guard let localPort = channel.remoteAddress?.port, localPort > 0, localPort <= 65535 else {
             completion("Unknown")
@@ -412,6 +416,10 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         }
     }
 
+    /// Resolves the client app name asynchronously and writes it onto the recorded flow.
+    /// - Parameters:
+    ///   - flowID: Identifier of the flow to update.
+    ///   - channel: Client channel whose remote address identifies the connection.
     private func scheduleAppResolution(flowID: Int, channel: Channel) {
         guard let localPort = channel.remoteAddress?.port, localPort > 0, localPort <= 65535 else { return }
         let remotePort = context.port
@@ -429,6 +437,13 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
 
     // MARK: - Rejected requests
 
+    /// Records a flow for a request that was rejected before reaching the server.
+    /// - Parameters:
+    ///   - head: Request head that was rejected.
+    ///   - target: Parsed request target.
+    ///   - startDate: When the request was received.
+    ///   - message: Reason shown in the recorded response.
+    ///   - channel: Client channel the error response is written to.
     private func recordRejectedRequest(head: HTTPRequestHead, target: RequestTarget, startDate: Date, message: String, channel: Channel) {
         guard context.isRecording else { return }
         let headers = HTTPUtilities.headerFields(from: head.headers)
@@ -459,6 +474,14 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         )
     }
 
+    /// Records a flow for a CONNECT request that was rejected.
+    /// - Parameters:
+    ///   - head: CONNECT request head that was rejected.
+    ///   - host: Target host from the request.
+    ///   - port: Target port from the request.
+    ///   - startDate: When the request was received.
+    ///   - message: Reason shown in the recorded response.
+    ///   - channel: Client channel the error response is written to.
     private func recordRejectedConnect(head: HTTPRequestHead, host: String, port: Int, startDate: Date, message: String, channel: Channel) {
         guard context.isRecording else { return }
         let headers = HTTPUtilities.headerFields(from: head.headers)
@@ -489,18 +512,27 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
 
     // MARK: - Relay switching
 
+    /// Clears the active exchange reference once it finishes.
+    /// - Parameter exchange: The exchange that finished.
     func exchangeFinished(_ exchange: RequestExchange) {
         if self.exchange === exchange {
             self.exchange = nil
         }
     }
 
+    /// Clears the active tunnel reference once it finishes.
+    /// - Parameter tunnel: The tunnel that finished.
     func tunnelFinished(_ tunnel: ConnectTunnel) {
         if self.tunnel === tunnel {
             self.tunnel = nil
         }
     }
 
+    /// Switches both sides of a CONNECT tunnel to raw byte relaying.
+    /// - Parameters:
+    ///   - upstream: Channel connected to the destination server.
+    ///   - stats: Shared byte counters for the tunnel.
+    ///   - onClose: Called once when either side closes.
     func beginTunnelRelay(upstream: Channel, stats: RelayStats, onClose: @escaping @Sendable () -> Void) {
         guard let client = clientChannel else { return }
         let clientRelay = RawRelayHandler(peer: upstream, stats: stats, isClientSide: true, onClose: onClose)
@@ -519,6 +551,11 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
         }
     }
 
+    /// Switches both sides of an upgraded connection to raw byte relaying.
+    /// - Parameters:
+    ///   - upstream: Channel connected to the destination server.
+    ///   - stats: Shared byte counters for the relay.
+    ///   - onClose: Called once when either side closes.
     func beginUpgradeRelay(upstream: Channel, stats: RelayStats, onClose: @escaping @Sendable () -> Void) {
         guard let client = clientChannel else { return }
         let clientRelay = RawRelayHandler(peer: upstream, stats: stats, isClientSide: true, onClose: onClose)
@@ -542,6 +579,12 @@ final class ProxyConnectionHandler: ChannelInboundHandler, RemovableChannelHandl
 
     // MARK: - Errors
 
+    /// Writes a plain-text error response to a client channel.
+    /// - Parameters:
+    ///   - status: HTTP status of the error response.
+    ///   - message: Body text describing the error.
+    ///   - channel: Channel to write the response to.
+    ///   - keepAlive: Whether the connection stays open after the response.
     private func sendError(status: HTTPResponseStatus, message: String, on channel: Channel, keepAlive: Bool) {
         let (head, body) = HTTPUtilities.errorResponse(status: status, message: message, keepAlive: keepAlive)
         channel.write(HTTPServerResponsePart.head(head), promise: nil)

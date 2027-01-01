@@ -8,9 +8,13 @@
 import SwiftUI
 import SimulatorKit
 
+/// The footer of the Simulator window, showing the last status message, any
+/// error, and a reminder about erasing Simulators.
 struct SimulatorFooterView: View {
+    /// Shared app model that holds the Simulator status and error text.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let message = model.simulatorMessage {

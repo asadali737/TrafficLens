@@ -8,12 +8,18 @@
 import SwiftUI
 import FlowStore
 
+/// Inspector for a saved API call, with actions to reveal or delete it.
 struct SavedCallInspector: View {
+    /// Flow stored with the saved call.
     let flow: Flow
+    /// Date the call was saved.
     let savedAt: Date
+    /// Identifier of the saved call.
     let savedCallID: UUID
+    /// App model providing the saved call actions.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {

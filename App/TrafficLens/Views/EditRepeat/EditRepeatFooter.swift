@@ -8,11 +8,16 @@
 import SwiftUI
 import RequestSender
 
+/// Footer with validation feedback and the Cancel and Send actions.
 struct EditRepeatFooter: View {
+    /// Editor holding the request being edited.
     @Bindable var editor: EditRepeatEditor
+    /// App model used to send the request.
     @Environment(AppModel.self) private var model
+    /// Dismiss action for closing the editor window.
     @Environment(\.dismiss) private var dismiss
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let error = editor.validationError {

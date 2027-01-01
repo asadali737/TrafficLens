@@ -8,9 +8,12 @@
 import SwiftUI
 import RuleEngine
 
+/// Header bar with the Map Local master switch and rule count.
 struct RulesHeaderView: View {
+    /// Shared app model supplying the enabled state and rule list.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         @Bindable var model = model
         HStack(spacing: 12) {

@@ -10,6 +10,12 @@ import AppKit
 /// Builds the scroll view + table pair used by both flow lists so they stay
 /// visually identical.
 enum FlowTableFactory {
+    /// Creates a scroll view wrapping a configured table view.
+    /// - Parameters:
+    ///   - dataSource: Data source for the table.
+    ///   - delegate: Delegate for the table.
+    ///   - allowsMultipleSelection: Whether more than one row can be selected.
+    /// - Returns: A scroll view whose document view is the new table.
     static func makeScrollView(
         dataSource: NSTableViewDataSource,
         delegate: NSTableViewDelegate,
@@ -36,6 +42,9 @@ enum FlowTableFactory {
     }
 
     /// Adds the shared flow columns, optionally followed by extra columns.
+    /// - Parameters:
+    ///   - tableView: Table to add the columns to.
+    ///   - extra: Additional columns appended after the shared ones.
     static func addColumns(to tableView: NSTableView, extra: [FlowColumn] = []) {
         for definition in FlowColumn.flowColumns + extra {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(definition.rawValue))

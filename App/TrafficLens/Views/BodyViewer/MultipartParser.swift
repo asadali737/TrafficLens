@@ -8,7 +8,12 @@
 import Foundation
 import FlowStore
 
+/// Splits `multipart/form-data` payloads into their individual parts.
 enum MultipartParser {
+    /// Extracts the boundary token from a `Content-Type` header value.
+    /// - Parameter contentType: Header value such as
+    ///   `multipart/form-data; boundary=abc`.
+    /// - Returns: The boundary without surrounding quotes, or `nil` when absent.
     static func boundary(from contentType: String) -> String? {
         for component in contentType.split(separator: ";") {
             let trimmed = component.trimmingCharacters(in: .whitespaces)
@@ -23,6 +28,11 @@ enum MultipartParser {
         return nil
     }
 
+    /// Parses a multipart payload into its parts.
+    /// - Parameters:
+    ///   - data: Raw multipart body bytes.
+    ///   - boundary: Boundary token from the `Content-Type` header.
+    /// - Returns: One part per delimited section, in wire order.
     static func parse(data: Data, boundary: String) -> [MultipartPart] {
         let delimiter = Data("--\(boundary)".utf8)
         let crlf = Data("\r\n".utf8)

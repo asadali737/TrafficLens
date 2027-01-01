@@ -8,11 +8,16 @@
 import SwiftUI
 import RuleEngine
 
+/// Single row in the Map Local rule list.
 struct RulesListRow: View {
+    /// Rule displayed by the row.
     let rule: MapLocalRule
+    /// Editor model kept in sync when the rule is toggled.
     @Bindable var editor: RulesEditorModel
+    /// Shared app model used to persist the enabled state.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         HStack(spacing: 8) {
             Toggle("Enable \(rule.name)", isOn: isEnabled)
@@ -34,6 +39,7 @@ struct RulesListRow: View {
         }
     }
 
+    /// Binding that reads the rule's enabled flag and writes changes to the store.
     private var isEnabled: Binding<Bool> {
         Binding {
             rule.isEnabled

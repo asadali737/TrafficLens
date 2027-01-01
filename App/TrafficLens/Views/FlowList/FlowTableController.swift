@@ -8,17 +8,26 @@
 import AppKit
 import FlowStore
 
+/// Data source, delegate, and context menu provider for the live flow table.
 @MainActor
 final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDelegate, NSMenuDelegate {
+    /// App model supplying the visible flows and handling menu actions.
     private weak var model: AppModel?
+    /// Table view this controller is attached to.
     private weak var tableView: NSTableView?
+    /// Whether a table update is currently in progress.
     private var isApplying = false
+    /// Changes queued while an update was already running.
     private var pendingChanges: [FlowTableChange] = []
 
+    /// Creates a controller bound to the given model.
+    /// - Parameter model: App model supplying the flows to display.
     init(model: AppModel) {
         self.model = model
     }
 
+    /// Attaches the controller to a table, adding columns and the context menu.
+    /// - Parameter tableView: Table view to configure.
     func configure(tableView: NSTableView) {
         self.tableView = tableView
         FlowTableFactory.addColumns(to: tableView)
@@ -27,10 +36,19 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
 
     // MARK: - Data source
 
+    /// Number of rows in the table, taken from the visible flows.
+    /// - Parameter tableView: Table requesting the count.
+    /// - Returns: Count of visible flows.
     func numberOfRows(in tableView: NSTableView) -> Int {
         model?.visibleFlows.count ?? 0
     }
 
+    /// Builds the cell for a row and column.
+    /// - Parameters:
+    ///   - tableView: Table requesting the view.
+    ///   - tableColumn: Column being filled.
+    ///   - row: Row index in the visible flows.
+    /// - Returns: A configured cell, or `nil` when the row or column is unavailable.
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let model, let column = tableColumn, row < model.visibleFlows.count else { return nil }
         return FlowColumnCell.view(
@@ -43,6 +61,8 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
 
     // MARK: - Delegate
 
+    /// Mirrors the table's row selection into the model's selected flow identifiers.
+    /// - Parameter notification: Selection change notification.
     func tableViewSelectionDidChange(_ notification: Notification) {
         guard let tableView, let model else { return }
         var ids = Set<Int>()
@@ -56,6 +76,9 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
 
     // MARK: - Incremental updates
 
+    /// Applies a single incremental change to the table, queueing nested changes
+    /// until the current update finishes.
+    /// - Parameter change: Change to apply.
     func apply(_ change: FlowTableChange) {
         guard let tableView else { return }
         // NSTableView warns (and will assert) when a delegate callback triggers
@@ -112,6 +135,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
 
     // MARK: - Scrolling
 
+    /// Whether the table is scrolled to, or within a row of, the bottom.
     private var isScrolledToBottom: Bool {
         guard let tableView, let scrollView = tableView.enclosingScrollView else { return true }
         let visible = scrollView.contentView.bounds
@@ -121,6 +145,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         return visible.maxY >= contentHeight - tableView.rowHeight
     }
 
+    /// Scrolls the last row into view.
     private func scrollToBottom() {
         guard let tableView, tableView.numberOfRows > 0 else { return }
         tableView.scrollRowToVisible(tableView.numberOfRows - 1)
@@ -128,6 +153,8 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
 
     // MARK: - Context menu
 
+    /// Builds the row context menu.
+    /// - Returns: Menu wired to this controller's actions.
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self
@@ -145,6 +172,8 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         return menu
     }
 
+    /// Refreshes menu item titles and enabled state before the menu opens.
+    /// - Parameter menu: Menu about to be displayed.
     func menuNeedsUpdate(_ menu: NSMenu) {
         let flows = targetFlows()
         if let sslItem = menu.item(withTitle: "Enable SSL Proxying") ?? menu.item(withTitle: "Disable SSL Proxying") {
@@ -158,6 +187,9 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         }
     }
 
+    /// Flows the context menu should act on: the clicked row when it is not part
+    /// of the selection, otherwise the selected rows.
+    /// - Returns: Flows targeted by the menu.
     private func targetFlows() -> [Flow] {
         guard let tableView, let model else { return [] }
         let clicked = tableView.clickedRow
@@ -173,6 +205,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         }
     }
 
+    /// Copies the first targeted flow's URL to the pasteboard.
     @objc private func copyURL() {
         guard let flow = targetFlows().first else { return }
         let pasteboard = NSPasteboard.general
@@ -180,6 +213,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         pasteboard.setString(flow.request.url, forType: .string)
     }
 
+    /// Copies the first targeted flow as a cURL command.
     @objc private func copyAsCurl() {
         guard let flow = targetFlows().first else { return }
         let pasteboard = NSPasteboard.general
@@ -187,26 +221,31 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         pasteboard.setString(CurlGenerator.command(for: flow), forType: .string)
     }
 
+    /// Saves the first targeted flow's request and response as an API call.
     @objc private func saveRequestResponse() {
         guard let flow = targetFlows().first else { return }
         model?.saveAPICall(flow: flow)
     }
 
+    /// Repeats the first targeted flow.
     @objc private func repeatFlow() {
         guard let flow = targetFlows().first else { return }
         model?.repeatFlow(flow)
     }
 
+    /// Opens the edit-and-repeat window for the first targeted flow.
     @objc private func editAndRepeat() {
         guard let flow = targetFlows().first else { return }
         model?.requestEditRepeat(flowID: flow.id)
     }
 
+    /// Opens the Map Local editor for the first targeted flow.
     @objc private func mapLocal() {
         guard let flow = targetFlows().first else { return }
         model?.requestMapLocal(flowID: flow.id)
     }
 
+    /// Toggles SSL proxying for the first targeted flow's host.
     @objc private func toggleSSLProxying() {
         guard let flow = targetFlows().first else { return }
         let host = flow.host
@@ -218,6 +257,7 @@ final class FlowTableController: NSObject, NSTableViewDataSource, NSTableViewDel
         }
     }
 
+    /// Deletes every targeted flow.
     @objc private func deleteSelected() {
         let flows = targetFlows()
         guard !flows.isEmpty else { return }

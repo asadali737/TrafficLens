@@ -8,10 +8,14 @@
 import SwiftUI
 import CertificateKit
 
+/// Footer showing certificate messages and the re-check and reset actions.
 struct CertificateFooterView: View {
+    /// Shared app model providing certificate status and messages.
     @Environment(AppModel.self) private var model
+    /// Controls whether the reset confirmation alert is presented.
     @Binding var showResetConfirmation: Bool
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let message = model.certificateMessage {

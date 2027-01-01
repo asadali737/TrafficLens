@@ -8,7 +8,11 @@
 import Foundation
 import FlowStore
 
+/// Builds a copyable `curl` command from a captured flow.
 enum CurlGenerator {
+    /// Builds a shell-ready `curl` invocation that repeats the flow's request.
+    /// - Parameter flow: Flow whose request should be converted.
+    /// - Returns: Multi-line command text with quoted arguments.
     static func command(for flow: Flow) -> String {
         var parts: [String] = ["curl"]
         if flow.request.method != "GET" {
@@ -32,6 +36,9 @@ enum CurlGenerator {
         return parts.joined(separator: " \\\n  ")
     }
 
+    /// Wraps a value in single quotes, escaping embedded quotes for the shell.
+    /// - Parameter value: Raw argument text.
+    /// - Returns: Single-quoted shell argument.
     private static func shellQuote(_ value: String) -> String {
         "'" + value.replacing("'", with: "'\\''") + "'"
     }

@@ -8,9 +8,12 @@
 import SwiftUI
 import CertificateKit
 
+/// Capsule badge showing the current certificate trust status.
 struct CertificateStatusBadge: View {
+    /// Status to display.
     let status: CertificateStatus
 
+    /// Colour matching the status.
     private var color: Color {
         switch status {
         case .trusted: .green
@@ -20,6 +23,7 @@ struct CertificateStatusBadge: View {
         }
     }
 
+    /// The view's content.
     var body: some View {
         Text(status.title)
             .font(.caption.weight(.semibold))

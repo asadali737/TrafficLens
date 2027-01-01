@@ -7,10 +7,14 @@
 
 import SwiftUI
 
+/// Numbered instruction row used in the manual setup steps.
 struct CertificateStepRow: View {
+    /// Step number shown before the text.
     let number: Int
+    /// Instruction text for the step.
     let text: String
 
+    /// The view's content.
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Text("\(number).")

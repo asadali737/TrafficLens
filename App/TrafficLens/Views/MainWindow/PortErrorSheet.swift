@@ -7,11 +7,16 @@
 
 import SwiftUI
 
+/// Sheet shown when the proxy fails to start, letting the user pick another port.
 struct PortErrorSheet: View {
+    /// Shared app model supplying the error and proxy start action.
     @Environment(AppModel.self) private var model
+    /// Action that closes the sheet.
     @Environment(\.dismiss) private var dismiss
+    /// Port number entered by the user.
     @State private var portText = ""
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Proxy Could Not Start")

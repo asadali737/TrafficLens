@@ -9,6 +9,7 @@ import Foundation
 
 /// User options that can be reset from the app menu.
 enum AppPreferences {
+    /// User defaults key storing the quit confirmation preference.
     private static let confirmQuitKey = "confirmQuit"
 
     /// Whether quitting asks for confirmation. Defaults to `true`.
@@ -21,6 +22,7 @@ enum AppPreferences {
         }
     }
 
+    /// Restores every preference to its default value.
     static func reset() {
         UserDefaults.standard.removeObject(forKey: confirmQuitKey)
     }

@@ -8,9 +8,12 @@
 import SwiftUI
 import FlowStore
 
+/// Inspector area that shows the selected saved call, the selected flow, or a placeholder.
 struct InspectorView: View {
+    /// App model providing the current selection.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         Group {
             if let saved = model.selectedSavedCall {

@@ -8,9 +8,12 @@
 import SwiftUI
 import FlowStore
 
+/// Displays the parsed `Authorization` header of a request.
 struct AuthView: View {
+    /// Request headers scanned for an `Authorization` field.
     let headers: [HeaderField]
 
+    /// The view's content.
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {

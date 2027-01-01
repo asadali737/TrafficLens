@@ -8,9 +8,12 @@
 import SwiftUI
 import RuleEngine
 
+/// Response source picker and raw HTTP message editor for a rule.
 struct RulesResponseSection: View {
+    /// Editor model holding the rule draft and raw message text.
     @Bindable var editor: RulesEditorModel
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Response")

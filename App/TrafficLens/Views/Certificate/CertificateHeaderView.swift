@@ -8,9 +8,12 @@
 import SwiftUI
 import CertificateKit
 
+/// Header showing the root certificate status, details and export actions.
 struct CertificateHeaderView: View {
+    /// Shared app model providing certificate details and export actions.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {

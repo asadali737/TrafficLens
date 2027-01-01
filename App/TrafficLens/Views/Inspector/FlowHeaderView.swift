@@ -8,9 +8,12 @@
 import SwiftUI
 import FlowStore
 
+/// Header strip showing the method, URL, status, timing, and metadata of a flow.
 struct FlowHeaderView: View {
+    /// Flow whose summary is displayed.
     let flow: Flow
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 8) {

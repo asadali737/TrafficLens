@@ -11,9 +11,16 @@ import NIOHTTP1
 import FlowStore
 @testable import ProxyCore
 
+/// Tests for plain HTTP forwarding, error handling, tunnelling, and proxy utilities.
 final class ProxyCoreTests: XCTestCase {
     // MARK: - Helpers
 
+    /// Starts a proxy on the given port and registers its shutdown as a teardown block.
+    /// - Parameters:
+    ///   - store: Store that receives captured flows.
+    ///   - port: Port to bind, or `0` for an ephemeral port.
+    /// - Returns: The started proxy server.
+    /// - Throws: An error when the proxy fails to start.
     private func startProxy(store: FlowStore, port: Int = 0) async throws -> ProxyServer {
         let server = ProxyServer(store: store, configuration: ProxyConfiguration(port: port))
         _ = try await server.start()
@@ -23,6 +30,13 @@ final class ProxyCoreTests: XCTestCase {
         return server
     }
 
+    /// Polls the store until the flow with the given identifier leaves the pending state.
+    /// - Parameters:
+    ///   - store: Store to poll.
+    ///   - id: Identifier of the flow to wait for.
+    ///   - timeout: Maximum time to wait in seconds.
+    /// - Returns: The flow once it is no longer pending.
+    /// - Throws: An error when the flow was not recorded before the timeout.
     private func waitForFlow(store: FlowStore, id: Int, timeout: TimeInterval = 3) async throws -> Flow {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -34,6 +48,12 @@ final class ProxyCoreTests: XCTestCase {
         return try XCTUnwrap(store.flow(id: id))
     }
 
+    /// Polls the store until it holds at least the expected number of flows.
+    /// - Parameters:
+    ///   - store: Store to poll.
+    ///   - count: Minimum number of flows to wait for.
+    ///   - timeout: Maximum time to wait in seconds.
+    /// - Throws: An error when the task is cancelled while waiting.
     private func waitForFlowCount(store: FlowStore, count: Int, timeout: TimeInterval = 3) async throws {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -42,6 +62,12 @@ final class ProxyCoreTests: XCTestCase {
         }
     }
 
+    /// Polls the store until the first flow leaves the pending state.
+    /// - Parameters:
+    ///   - store: Store to poll.
+    ///   - timeout: Maximum time to wait in seconds.
+    /// - Returns: The first flow in the store.
+    /// - Throws: An error when no flow was recorded before the timeout.
     private func waitForCompletedFlow(store: FlowStore, timeout: TimeInterval = 3) async throws -> Flow {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -55,6 +81,7 @@ final class ProxyCoreTests: XCTestCase {
 
     // MARK: - Plain HTTP
 
+    /// Verifies a plain GET is forwarded and recorded with query items, headers, timing, and connection details.
     func testPlainGET() async throws {
         let server = try await TestHTTPServer { request in
             TestResponse(
@@ -102,6 +129,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertEqual(flow.connection.remoteIP, "127.0.0.1")
     }
 
+    /// Verifies a JSON POST body reaches the server and is recorded on the flow.
     func testJSONPOST() async throws {
         let server = try await TestHTTPServer { request in
             let echo = "{\"received\":\(String(data: request.body, encoding: .utf8) ?? "null")}"
@@ -139,6 +167,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertTrue(flow.isJSON)
     }
 
+    /// Verifies a chunked response body is relayed and recorded intact.
     func testChunkedResponse() async throws {
         let body = Data(String(repeating: "chunk-", count: 2000).utf8)
         let server = try await TestHTTPServer { _ in
@@ -162,6 +191,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertEqual(flow.response?.body?.data(), body)
     }
 
+    /// Verifies a close-delimited response body is relayed and recorded intact.
     func testCloseDelimitedResponse() async throws {
         let body = Data("close-delimited-body".utf8)
         let server = try await TestHTTPServer { _ in
@@ -185,6 +215,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertEqual(flow.response?.body?.data(), body)
     }
 
+    /// Verifies a gzip response is stored compressed and decodes back to the original body.
     func testGzipResponseKeepsOriginalBytes() async throws {
         let original = Data(String(repeating: "compress me please ", count: 500).utf8)
         let compressed = gzipCompress(original)
@@ -214,6 +245,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertEqual(decoded, original)
     }
 
+    /// Verifies a large response body is written to a file that is deleted when the store is cleared.
     func testLargeBodySpillsToFile() async throws {
         let body = Data((0..<(2 * 1024 * 1024)).map { UInt8($0 % 251) })
         let server = try await TestHTTPServer { _ in
@@ -246,6 +278,7 @@ final class ProxyCoreTests: XCTestCase {
 
     // MARK: - Errors
 
+    /// Verifies binding to a non-loopback host is rejected with a bind failure.
     func testRejectsNonLoopbackHost() async {
         let store = FlowStore()
         let server = ProxyServer(
@@ -266,6 +299,7 @@ final class ProxyCoreTests: XCTestCase {
         }
     }
 
+    /// Verifies a refused upstream connection returns 502 and records a failed flow.
     func testConnectionRefused() async throws {
         // Find a port that is closed.
         let probe = try EchoServer()
@@ -289,6 +323,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertTrue(flow.error?.contains("Connection refused") ?? false)
     }
 
+    /// Verifies a request that targets the proxy itself is rejected as a loop.
     func testLoopRejection() async throws {
         let store = FlowStore()
         let proxy = try await startProxy(store: store)
@@ -306,6 +341,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertTrue(flow.error?.contains("loop back") ?? false)
     }
 
+    /// Verifies an unresolvable host returns 502 and records a failed flow with a DNS error.
     func testDNSFailure() async throws {
         let store = FlowStore()
         let proxy = try await startProxy(store: store)
@@ -324,6 +360,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertTrue(flow.error?.contains("DNS lookup failed") ?? false)
     }
 
+    /// Verifies pausing recording still forwards traffic and resumes recording when re-enabled.
     func testPauseStopsRecordingButKeepsForwarding() async throws {
         let server = try await TestHTTPServer { _ in
             TestResponse(status: .ok, body: Data("still here".utf8))
@@ -353,6 +390,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertEqual(store.count, 1)
     }
 
+    /// Verifies starting a second proxy on a bound port reports a port-in-use error.
     func testPortInUse() async throws {
         let store = FlowStore()
         let first = try await startProxy(store: store)
@@ -369,6 +407,7 @@ final class ProxyCoreTests: XCTestCase {
 
     // MARK: - CONNECT and WebSocket
 
+    /// Verifies a CONNECT request opens a tunnel that relays bytes and records a tunnelled flow.
     func testConnectTunnel() async throws {
         let echo = try EchoServer()
         addTeardownBlock { echo.stop() }
@@ -394,6 +433,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertEqual(flow.state, .completed)
     }
 
+    /// Verifies a WebSocket upgrade is passed through and the 101 response is recorded.
     func testWebSocketUpgradePassthrough() async throws {
         let echo = try EchoServer(websocket: true)
         addTeardownBlock { echo.stop() }
@@ -427,6 +467,7 @@ final class ProxyCoreTests: XCTestCase {
 
     // MARK: - Decompression
 
+    /// Verifies gzip, zlib, raw deflate, brotli, identity, and unknown encodings decode as expected.
     func testBodyDecoder() throws {
         let original = Data(String(repeating: "TrafficLens decompression test. ", count: 200).utf8)
 
@@ -451,6 +492,7 @@ final class ProxyCoreTests: XCTestCase {
 
     // MARK: - Utilities
 
+    /// Verifies absolute, origin-form, and IPv6 request targets parse into host, port, and query items.
     func testParseTarget() throws {
         let absolute = HTTPRequestHead(version: .http1_1, method: .GET, uri: "http://example.com:8080/a/b?x=1&y=two%20words", headers: HTTPHeaders())
         let target = try HTTPUtilities.parseTarget(head: absolute)
@@ -477,6 +519,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertEqual(ipv6Target.port, 9000)
     }
 
+    /// Verifies loopback detection recognizes localhost, IPv4 loopback ranges, and IPv6 loopback.
     func testLoopbackDetection() {
         XCTAssertTrue(HTTPUtilities.isLoopback(host: "localhost"))
         XCTAssertTrue(HTTPUtilities.isLoopback(host: "127.0.0.1"))
@@ -487,6 +530,7 @@ final class ProxyCoreTests: XCTestCase {
         XCTAssertFalse(HTTPUtilities.isLoopback(host: "10.0.0.1"))
     }
 
+    /// Verifies proxy and hop-by-hop headers are stripped while upgrade headers are kept for upgrades.
     func testHopByHopHeaderStripping() {
         var headers = HTTPHeaders()
         headers.add(name: "Host", value: "example.com")

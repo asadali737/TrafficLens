@@ -10,9 +10,12 @@ import FlowStore
 
 // MARK: - Form data
 
+/// Shows URL-encoded form fields as a name/value list.
 struct FormDataView: View {
+    /// Raw form body bytes.
     let data: Data
 
+    /// The view's content.
     var body: some View {
         KeyValueList(
             rows: parseForm(data).enumerated().map { KeyValueList.Row(id: $0, name: $1.name, value: $1.value) },
@@ -22,6 +25,10 @@ struct FormDataView: View {
         )
     }
 
+    /// Splits an `a=b&c=d` body into decoded name/value pairs.
+    /// - Parameter data: Raw form body bytes.
+    /// - Returns: One item per `&`-separated pair, with `+` and percent escapes
+    ///   decoded.
     private func parseForm(_ data: Data) -> [QueryItem] {
         let text = String(decoding: data, as: UTF8.self)
         return text.split(separator: "&").map { pair in

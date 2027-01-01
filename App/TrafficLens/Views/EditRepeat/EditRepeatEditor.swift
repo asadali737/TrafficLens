@@ -11,31 +11,55 @@ import AppKit
 import FlowStore
 import RequestSender
 
+/// Editable state of a request in the Edit and Repeat window, including the
+/// structured fields, the raw text, and the result of sending it.
 @MainActor
 @Observable
 final class EditRepeatEditor {
+    /// HTTP method of the request.
     var method = "GET"
+    /// Full request URL.
     var url = ""
+    /// Query parameters parsed from the URL.
     var queryItems: [EditableQueryItem] = []
+    /// Request headers with their enabled state.
     var headers: [EditableHeader] = []
+    /// How the request body is represented.
     var bodyMode: RequestBodyMode = .none
+    /// Text of the request body for the text-based body modes.
     var bodyText = ""
+    /// Whether `bodyText` was changed by the user since the flow was loaded.
     var bodyEdited = false
+    /// Bytes of the binary body, when the body mode is binary.
     var binaryData: Data?
+    /// Display name of the selected binary body file.
     var binaryFileName: String?
+    /// Text of the whole request in raw editing mode.
     var rawText = ""
+    /// Whether `rawText` was changed by the user since it was generated.
     var rawEdited = false
+    /// Validation failure from the last edit or send attempt.
     var validationError: RequestValidationError?
+    /// Flow produced by the last successful send.
     var responseFlow: Flow?
+    /// Whether a request is currently being sent.
     var isSending = false
+    /// Identifier of the flow this request was loaded from.
     var originalFlowID: Int?
+    /// Whether headers are edited as bulk text instead of rows.
     var bulkHeaders = false
+    /// Text of the headers while bulk editing is active.
     var bulkHeadersText = ""
 
+    /// Body of the flow as loaded, used when the body was not edited.
     private var originalBody: Data?
+    /// URL last written by `queryChanged()`, used to ignore the resulting change.
     private var lastURLFromQuery: String?
+    /// Whether a flow has already been loaded into the editor.
     private var loaded = false
 
+    /// Loads a captured flow into the editor once.
+    /// - Parameter flow: The flow to edit.
     func load(flow: Flow) {
         guard !loaded else { return }
         loaded = true
@@ -43,6 +67,8 @@ final class EditRepeatEditor {
         apply(draft)
     }
 
+    /// Copies a draft into the editor's fields and resets the edit flags.
+    /// - Parameter draft: The draft to display.
     private func apply(_ draft: RequestDraft) {
         method = draft.method
         url = draft.url
@@ -72,12 +98,14 @@ final class EditRepeatEditor {
 
     // MARK: - URL and query
 
+    /// Re-parses the query items after the URL text was edited.
     func urlChanged() {
         guard loaded else { return }
         if url == lastURLFromQuery { return }
         queryItems = Self.parseQuery(from: url)
     }
 
+    /// Rebuilds the URL from the query item rows.
     func queryChanged() {
         guard loaded else { return }
         let base = Self.baseURL(from: url)
@@ -86,17 +114,28 @@ final class EditRepeatEditor {
         url = newURL
     }
 
+    /// Extracts the query parameters of a URL as editable rows.
+    /// - Parameter url: URL text to parse.
+    /// - Returns: One row per query item, or an empty array when the URL has none.
     static func parseQuery(from url: String) -> [EditableQueryItem] {
         guard let components = URLComponents(string: url), let items = components.queryItems else { return [] }
         return items.map { EditableQueryItem(name: $0.name, value: $0.value ?? "") }
     }
 
+    /// Returns the URL without its query string.
+    /// - Parameter url: URL text to strip.
+    /// - Returns: The URL without query items, or the input when it cannot be parsed.
     static func baseURL(from url: String) -> String {
         guard var components = URLComponents(string: url) else { return url }
         components.queryItems = nil
         return components.string ?? url
     }
 
+    /// Appends the named query items to a base URL.
+    /// - Parameters:
+    ///   - base: URL without a query string.
+    ///   - items: Query rows to append; rows with an empty name are skipped.
+    /// - Returns: The combined URL, or the base when it cannot be parsed.
     static func buildURL(base: String, items: [EditableQueryItem]) -> String {
         guard var components = URLComponents(string: base) else { return base }
         let nonEmpty = items.filter { !$0.name.isEmpty }
@@ -106,6 +145,8 @@ final class EditRepeatEditor {
 
     // MARK: - Headers
 
+    /// Switches between the header row table and bulk text editing, converting
+    /// the current content in the direction of the switch.
     func toggleBulkHeaders() {
         if bulkHeaders {
             // Leaving bulk edit: parse the text back into rows.
@@ -134,6 +175,8 @@ final class EditRepeatEditor {
 
     // MARK: - Body
 
+    /// Adjusts the body state after the body mode picker changed.
+    /// - Parameter oldMode: The body mode that was active before the change.
     func bodyModeChanged(from oldMode: RequestBodyMode) {
         guard loaded else { return }
         if bodyMode == .none {
@@ -148,6 +191,7 @@ final class EditRepeatEditor {
         }
     }
 
+    /// Presents an open panel and loads the chosen file as the binary body.
     func chooseBinaryFile() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
@@ -160,6 +204,8 @@ final class EditRepeatEditor {
         bodyEdited = true
     }
 
+    /// Pretty-prints the body text as JSON, or records a validation error when
+    /// the text is not valid JSON.
     func formatJSON() {
         guard let data = bodyText.data(using: .utf8),
               let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]),
@@ -178,11 +224,14 @@ final class EditRepeatEditor {
 
     // MARK: - Raw
 
+    /// Regenerates the raw request text from the current structured fields.
     func switchToRaw() {
         rawText = RequestValidator.rawString(for: currentDraft())
         rawEdited = false
     }
 
+    /// Parses the raw request text back into the structured fields when it was edited.
+    /// - Returns: `true` when the fields are up to date, `false` when parsing failed.
     func applyRawIfNeeded() -> Bool {
         guard rawEdited else { return true }
         do {
@@ -200,6 +249,8 @@ final class EditRepeatEditor {
 
     // MARK: - Draft and send
 
+    /// Builds a request draft from the current structured fields.
+    /// - Returns: The draft that would be sent.
     func currentDraft() -> RequestDraft {
         let enabledHeaders = headers.filter(\.enabled).map { HeaderField(name: $0.name, value: $0.value) }
         let body: Data?
@@ -225,6 +276,8 @@ final class EditRepeatEditor {
         )
     }
 
+    /// Validates the request and sends it, storing the resulting flow.
+    /// - Parameter model: App model that performs the send.
     func send(model: AppModel) async {
         validationError = nil
         let draft: RequestDraft

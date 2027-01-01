@@ -8,9 +8,12 @@
 import SwiftUI
 import RequestSender
 
+/// Query parameter editor for the request URL.
 struct EditRepeatQuerySection: View {
+    /// Editor holding the request being edited.
     @Bindable var editor: EditRepeatEditor
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {

@@ -27,13 +27,19 @@ public enum MapLocalPatternKind: String, Codable, Sendable, CaseIterable, Identi
     }
 }
 
+/// Where a Map Local rule gets the response it serves.
 public enum MapLocalSource: String, Codable, Sendable, CaseIterable, Identifiable {
+    /// Serve the edited HTTP message written in the rule editor.
     case message
+    /// Serve the contents of a single local file.
     case file
+    /// Serve files from a local directory, mapped by URL path.
     case directory
 
+    /// The raw value, used as the identifier.
     public var id: String { rawValue }
 
+    /// Display name shown in the source picker.
     public var title: String {
         switch self {
         case .message: return "Edited HTTP Message"
@@ -43,25 +49,54 @@ public enum MapLocalSource: String, Codable, Sendable, CaseIterable, Identifiabl
     }
 }
 
+/// A saved Map Local rule that answers matching requests without contacting the server.
 public struct MapLocalRule: Codable, Sendable, Equatable, Identifiable {
+    /// Stable identifier of the rule.
     public var id: UUID
+    /// Whether the rule takes part in matching.
     public var isEnabled: Bool
+    /// User-visible name of the rule.
     public var name: String
+    /// URL pattern, interpreted according to `patternKind`.
     public var pattern: String
+    /// How `pattern` is interpreted: wildcard or regular expression.
     public var patternKind: MapLocalPatternKind
+    /// Whether the query string is part of the matched URL.
     public var includeQuery: Bool
     /// "Any" or a specific HTTP method.
     public var method: String
+    /// Where the response content comes from.
     public var source: MapLocalSource
+    /// HTTP status code served for a match.
     public var status: Int
+    /// Response headers served for a match.
     public var headers: [HeaderField]
     /// Body text for the edited HTTP message source. May contain a
     /// `<FILE_URL="~/path/file.json">` line.
     public var body: String
+    /// Path of the file served when `source` is `.file`.
     public var filePath: String?
+    /// Path of the directory served when `source` is `.directory`.
     public var directoryPath: String?
+    /// Artificial delay applied before the response is sent, in milliseconds.
     public var delayMilliseconds: Int
 
+    /// Creates a rule.
+    /// - Parameters:
+    ///   - id: Stable identifier of the rule.
+    ///   - isEnabled: Whether the rule takes part in matching.
+    ///   - name: User-visible name of the rule.
+    ///   - pattern: URL pattern, interpreted according to `patternKind`.
+    ///   - patternKind: How `pattern` is interpreted.
+    ///   - includeQuery: Whether the query string is part of the matched URL.
+    ///   - method: "Any" or a specific HTTP method.
+    ///   - source: Where the response content comes from.
+    ///   - status: HTTP status code served for a match.
+    ///   - headers: Response headers served for a match.
+    ///   - body: Body text for the edited HTTP message source.
+    ///   - filePath: Path of the file served when `source` is `.file`.
+    ///   - directoryPath: Path of the directory served when `source` is `.directory`.
+    ///   - delayMilliseconds: Artificial delay applied before the response is sent.
     public init(
         id: UUID = UUID(),
         isEnabled: Bool = true,
@@ -99,6 +134,11 @@ public struct MapLocalRule: Codable, Sendable, Equatable, Identifiable {
         pattern.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    /// Tests whether the rule answers a request.
+    /// - Parameters:
+    ///   - url: Full request URL.
+    ///   - requestMethod: HTTP method of the request.
+    /// - Returns: `true` when the rule is enabled and its pattern and method match.
     public func matches(url: String, method requestMethod: String) -> Bool {
         guard isEnabled else { return false }
         if method != "Any" && method.caseInsensitiveCompare(requestMethod) != .orderedSame {
@@ -152,6 +192,9 @@ public struct MapLocalRule: Codable, Sendable, Equatable, Identifiable {
         return prefix
     }
 
+    /// Removes the query string and fragment from a URL.
+    /// - Parameter url: URL to strip.
+    /// - Returns: The URL up to, but not including, `?` or `#`.
     public static func urlWithoutQuery(_ url: String) -> String {
         var result = url
         if let hash = result.firstIndex(of: "#") {
@@ -164,6 +207,7 @@ public struct MapLocalRule: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+/// Glob matcher supporting `*` and `?` wildcards.
 public enum WildcardMatcher {
     /// Case-insensitive glob matching with `*` (any sequence) and `?` (one character).
     public static func matches(pattern: String, value: String) -> Bool {

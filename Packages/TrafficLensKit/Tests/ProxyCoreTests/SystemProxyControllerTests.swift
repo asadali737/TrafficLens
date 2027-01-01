@@ -8,31 +8,50 @@
 import XCTest
 @testable import ProxyCore
 
+/// Fake `networksetup` runner that records commands and returns canned proxy settings.
 final class MockSystemCommandRunner: SystemCommandRunning, @unchecked Sendable {
+    /// Lock protecting all mutable state.
     private let lock = NSLock()
+    /// Executable and arguments of every command that was run.
     private var _commands: [(String, [String])] = []
+    /// Scripts passed to the privileged runner.
     private var _adminScripts: [String] = []
+    /// Canned `networksetup` output keyed by service and flag.
     private var _settings: [String: String] = [:]
+    /// Error thrown by the privileged runner, if any.
     var adminError: Error?
 
+    /// Registers canned output for a service's proxy query.
+    /// - Parameters:
+    ///   - service: Network service name.
+    ///   - secure: Whether the output is for the secure web proxy query.
+    ///   - output: Text the runner should return.
     func setSetting(service: String, secure: Bool, output: String) {
         lock.lock()
         _settings["\(service)|\(secure ? "-getsecurewebproxy" : "-getwebproxy")"] = output
         lock.unlock()
     }
 
+    /// Executable and arguments of every command that was run.
     var commands: [(String, [String])] {
         lock.lock()
         defer { lock.unlock() }
         return _commands
     }
 
+    /// Scripts passed to the privileged runner.
     var adminScripts: [String] {
         lock.lock()
         defer { lock.unlock() }
         return _adminScripts
     }
 
+    /// Records the command and returns canned output for service listing and proxy queries.
+    /// - Parameters:
+    ///   - executable: Executable name passed by the controller.
+    ///   - arguments: Arguments passed by the controller.
+    /// - Returns: The canned status, output, and error text.
+    /// - Throws: Never throws in this fake.
     func run(_ executable: String, arguments: [String]) throws -> (status: Int32, output: String, error: String) {
         lock.lock()
         _commands.append((executable, arguments))
@@ -50,6 +69,9 @@ final class MockSystemCommandRunner: SystemCommandRunning, @unchecked Sendable {
         return (0, "", "")
     }
 
+    /// Records the privileged script and throws the configured error, if any.
+    /// - Parameter script: Shell script to run with administrator privileges.
+    /// - Throws: The configured `adminError`, when one is set.
     func runWithAdministratorPrivileges(script: String) throws {
         lock.lock()
         _adminScripts.append(script)
@@ -61,19 +83,24 @@ final class MockSystemCommandRunner: SystemCommandRunning, @unchecked Sendable {
     }
 }
 
+/// Tests for parsing, enabling, disabling, and restoring the macOS system proxy.
 final class SystemProxyControllerTests: XCTestCase {
+    /// Location of the backup file used by the controller under test.
     private var backupURL: URL!
 
+    /// Points the controller at a unique temporary backup file.
     override func setUp() {
         backupURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("TrafficLensSystemProxyTests-\(UUID().uuidString)")
             .appendingPathComponent("backup.json")
     }
 
+    /// Removes the temporary backup directory.
     override func tearDown() {
         try? FileManager.default.removeItem(at: backupURL.deletingLastPathComponent())
     }
 
+    /// Verifies `networksetup` proxy output is parsed into enabled, server, and port values.
     func testParseSetting() {
         let enabled = SystemProxyController.parseSetting("""
         Enabled: Yes
@@ -96,12 +123,14 @@ final class SystemProxyControllerTests: XCTestCase {
         XCTAssertEqual(disabled.port, 8080)
     }
 
+    /// Verifies the service list skips the header line and disabled services.
     func testListServicesSkipsHeaderAndDisabled() throws {
         let runner = MockSystemCommandRunner()
         let controller = SystemProxyController(runner: runner, backupURL: backupURL)
         XCTAssertEqual(try controller.listServices(), ["Wi-Fi", "USB LAN"])
     }
 
+    /// Verifies enabling saves the previous settings and points every service at the proxy.
     func testEnableSavesBackupAndSetsProxy() async throws {
         let runner = MockSystemCommandRunner()
         runner.setSetting(service: "Wi-Fi", secure: false, output: "Enabled: Yes\nServer: proxy.local\nPort: 8080\nAuthenticated Proxy Enabled: 0\n")
@@ -128,6 +157,7 @@ final class SystemProxyControllerTests: XCTestCase {
         XCTAssertTrue(script.contains("/usr/sbin/networksetup -setwebproxy 'USB LAN' '127.0.0.1' 9090"))
     }
 
+    /// Verifies disabling restores the backed-up settings and clears the backup.
     func testDisableRestoresPreviousSettings() async throws {
         let runner = MockSystemCommandRunner()
         runner.setSetting(service: "Wi-Fi", secure: false, output: "Enabled: Yes\nServer: proxy.local\nPort: 8080\nAuthenticated Proxy Enabled: 0\n")
@@ -144,6 +174,7 @@ final class SystemProxyControllerTests: XCTestCase {
         XCTAssertNil(controller.currentBackup())
     }
 
+    /// Verifies a leftover backup is restored on launch when the system proxy still points at TrafficLens.
     func testRestoreIfNeededOnLaunch() async throws {
         let runner = MockSystemCommandRunner()
         runner.setSetting(service: "Wi-Fi", secure: false, output: "Enabled: Yes\nServer: 127.0.0.1\nPort: 9090\nAuthenticated Proxy Enabled: 0\n")
@@ -176,6 +207,7 @@ final class SystemProxyControllerTests: XCTestCase {
         XCTAssertNil(controller.currentBackup())
     }
 
+    /// Verifies a stale backup is deleted without running any restore script.
     func testStaleBackupIsRemovedWithoutRestore() async throws {
         let runner = MockSystemCommandRunner()
         let controller = SystemProxyController(runner: runner, backupURL: backupURL)
@@ -202,6 +234,7 @@ final class SystemProxyControllerTests: XCTestCase {
         XCTAssertNil(controller.currentBackup())
     }
 
+    /// Verifies a cancelled authorization prompt surfaces the cancellation and leaves no backup.
     func testUserCancelledLeavesNoBackup() async throws {
         let runner = MockSystemCommandRunner()
         runner.adminError = SystemProxyError.userCancelled

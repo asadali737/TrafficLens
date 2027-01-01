@@ -7,9 +7,12 @@
 
 import SwiftUI
 
+/// Bottom status bar summarizing proxy, recording, and flow counts.
 struct StatusBar: View {
+    /// Shared app model supplying the status values.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: model.isProxyRunning ? "circle.fill" : "circle.slash")

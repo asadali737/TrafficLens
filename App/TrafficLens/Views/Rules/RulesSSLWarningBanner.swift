@@ -7,11 +7,16 @@
 
 import SwiftUI
 
+/// Warning banner shown when a rule's host is not decrypted by SSL Proxying.
 struct RulesSSLWarningBanner: View {
+    /// Warning text to display.
     let message: String
+    /// Host that needs SSL Proxying enabled, when known.
     let host: String?
+    /// Shared app model used to enable SSL Proxying for the host.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")

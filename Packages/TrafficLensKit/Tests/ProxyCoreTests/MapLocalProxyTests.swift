@@ -12,20 +12,33 @@ import FlowStore
 import os
 @testable import ProxyCore
 
+/// Map Local provider that returns a single configurable override for every request.
 final class MockMapLocalProvider: MapLocalProviding, @unchecked Sendable {
+    /// Lock protecting the configured override.
     private let value = OSAllocatedUnfairLock<MapLocalOverride?>(initialState: nil)
 
+    /// Override returned for every request, or `nil` to let requests through.
     var overrideValue: MapLocalOverride? {
         get { value.withLock { $0 } }
         set { value.withLock { $0 = newValue } }
     }
 
+    /// Returns the configured override regardless of the request.
+    /// - Parameter request: Request being matched.
+    /// - Returns: The configured override, or `nil` when none is set.
     func override(for request: RecordedRequest) -> MapLocalOverride? {
         value.withLock { $0 }
     }
 }
 
+/// Tests for Map Local responses served by the proxy without contacting the origin.
 final class MapLocalProxyTests: XCTestCase {
+    /// Starts a proxy on an ephemeral port and registers its shutdown as a teardown block.
+    /// - Parameters:
+    ///   - store: Store that receives captured flows.
+    ///   - mapLocal: Provider that supplies Map Local overrides.
+    /// - Returns: The started proxy server.
+    /// - Throws: An error when the proxy fails to start.
     private func startProxy(store: FlowStore, mapLocal: any MapLocalProviding) async throws -> ProxyServer {
         let server = ProxyServer(
             store: store,
@@ -39,6 +52,12 @@ final class MapLocalProxyTests: XCTestCase {
         return server
     }
 
+    /// Polls the store until the first flow leaves the pending state.
+    /// - Parameters:
+    ///   - store: Store to poll.
+    ///   - timeout: Maximum time to wait in seconds.
+    /// - Returns: The first flow in the store.
+    /// - Throws: An error when no flow was recorded before the timeout.
     private func waitForCompletedFlow(store: FlowStore, timeout: TimeInterval = 3) async throws -> Flow {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -50,6 +69,14 @@ final class MapLocalProxyTests: XCTestCase {
         return try XCTUnwrap(store.snapshot().first)
     }
 
+    /// Builds a Map Local override with text headers and the given body.
+    /// - Parameters:
+    ///   - ruleName: Name of the rule that produced the override.
+    ///   - status: HTTP status code to return.
+    ///   - body: Response body text.
+    ///   - delay: Artificial delay in milliseconds.
+    ///   - errorMessage: Optional error message that flags the flow as failed.
+    /// - Returns: A Map Local override ready to serve.
     private func mappedOverride(
         ruleName: String = "Test Rule",
         status: Int = 500,
@@ -73,6 +100,7 @@ final class MapLocalProxyTests: XCTestCase {
         )
     }
 
+    /// Verifies a mapped response is returned from the rule and the origin server is never contacted.
     func testMappedRequestNeverReachesServer() async throws {
         let hits = OSAllocatedUnfairLock(initialState: 0)
         let server = try await TestHTTPServer { _ in
@@ -109,6 +137,7 @@ final class MapLocalProxyTests: XCTestCase {
         XCTAssertNotNil(flow.timing.end)
     }
 
+    /// Verifies clearing the override restores the real origin response and records the applied rule per flow.
     func testDisablingRuleRestoresRealResponse() async throws {
         let server = try await TestHTTPServer { _ in
             TestResponse(status: .ok, headers: [("Content-Type", "text/plain")], body: Data("real".utf8))
@@ -142,6 +171,7 @@ final class MapLocalProxyTests: XCTestCase {
         XCTAssertNil(flows[2].appliedRule)
     }
 
+    /// Verifies a mapped error response still returns its body and marks the flow as failed.
     func testMappedErrorFlagsFlow() async throws {
         let server = try await TestHTTPServer { _ in
             TestResponse(status: .ok, body: Data("real".utf8))
@@ -172,6 +202,7 @@ final class MapLocalProxyTests: XCTestCase {
         XCTAssertEqual(flow.response?.status, 502)
     }
 
+    /// Verifies a mapped POST records the request body and size on the flow.
     func testMappedPostRecordsRequestBody() async throws {
         let hits = OSAllocatedUnfairLock(initialState: 0)
         let server = try await TestHTTPServer { _ in
@@ -205,6 +236,7 @@ final class MapLocalProxyTests: XCTestCase {
         XCTAssertEqual(flow.appliedRule, "Test Rule")
     }
 
+    /// Verifies a mapped HEAD response keeps the Content-Length header but sends no body.
     func testMappedHeadRequestSendsNoBody() async throws {
         let server = try await TestHTTPServer { _ in
             TestResponse(status: .ok, body: Data("real".utf8))
@@ -230,6 +262,7 @@ final class MapLocalProxyTests: XCTestCase {
         XCTAssertEqual(flow.response?.body?.text(), "mapped body")
     }
 
+    /// Verifies the configured Map Local delay is applied before the response is sent.
     func testMappedDelayIsApplied() async throws {
         let server = try await TestHTTPServer { _ in
             TestResponse(status: .ok, body: Data("real".utf8))

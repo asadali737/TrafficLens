@@ -8,9 +8,13 @@
 import SwiftUI
 import SimulatorKit
 
+/// The second step of the Simulator window: pick Simulators and install the
+/// certificate into each of them.
 struct SimulatorPrepareStep: View {
+    /// Shared app model that lists Simulators and runs the prepare task.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !model.xcrunAvailable {

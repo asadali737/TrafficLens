@@ -10,11 +10,21 @@ import FlowStore
 
 /// A response written as one HTTP message: status line, headers and body.
 public struct MapLocalMessage: Sendable, Equatable {
+    /// HTTP status code of the response.
     public var status: Int
+    /// Reason phrase shown after the status code.
     public var reason: String
+    /// Response headers in the order they were written.
     public var headers: [HeaderField]
+    /// Response body text.
     public var body: String
 
+    /// Creates a message from its parts.
+    /// - Parameters:
+    ///   - status: HTTP status code.
+    ///   - reason: Reason phrase.
+    ///   - headers: Response headers.
+    ///   - body: Response body text.
     public init(status: Int, reason: String, headers: [HeaderField], body: String) {
         self.status = status
         self.reason = reason
@@ -23,12 +33,18 @@ public struct MapLocalMessage: Sendable, Equatable {
     }
 }
 
+/// Reasons a Map Local message could not be decoded.
 public enum MapLocalMessageError: Error, LocalizedError, Equatable {
+    /// The text had no status line.
     case missingStatusLine
+    /// The status line was not an HTTP status line.
     case invalidStatusLine(String)
+    /// The status code was not a number from 100 to 599.
     case invalidStatusCode(String)
+    /// A header line had no `Name: Value` form.
     case invalidHeader(String)
 
+    /// A message describing the failure to the user.
     public var errorDescription: String? {
         switch self {
         case .missingStatusLine:
@@ -45,6 +61,13 @@ public enum MapLocalMessageError: Error, LocalizedError, Equatable {
 
 /// Encodes and decodes the single HTTP message shown in the Map Local editor.
 public enum MapLocalMessageCodec {
+    /// Renders a message as HTTP text with a status line, headers and body.
+    /// - Parameters:
+    ///   - status: HTTP status code.
+    ///   - reason: Reason phrase; the standard phrase is used when empty.
+    ///   - headers: Headers to write after the status line.
+    ///   - body: Body text appended after a blank line.
+    /// - Returns: The message as HTTP text.
     public static func encode(status: Int, reason: String, headers: [HeaderField], body: String) -> String {
         var lines: [String] = []
         let reasonText = reason.isEmpty ? HTTPReasonPhrase.reason(for: status) : reason
@@ -55,6 +78,10 @@ public enum MapLocalMessageCodec {
         return lines.joined(separator: "\n") + "\n\n" + body
     }
 
+    /// Parses HTTP text into a message.
+    /// - Parameter text: HTTP text with a status line, headers and optional body.
+    /// - Returns: The parsed message.
+    /// - Throws: `MapLocalMessageError` when the status line, status code or a header is invalid.
     public static func decode(_ text: String) throws -> MapLocalMessage {
         let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
         let head: String
@@ -96,6 +123,8 @@ public enum MapLocalMessageCodec {
     }
 
     /// Returns the path from a `<FILE_URL="...">` line in the body, if present.
+    /// - Parameter body: Body text to scan line by line.
+    /// - Returns: The first non-empty file path, or `nil` when no line matches.
     public static func fileURL(in body: String) -> String? {
         for rawLine in body.components(separatedBy: .newlines) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
@@ -112,6 +141,8 @@ public enum MapLocalMessageCodec {
 /// JSON validation and formatting for the Map Local body editor.
 public enum JSONBodyValidator {
     /// Returns nil when the text is empty or valid JSON, otherwise a message.
+    /// - Parameter text: Body text to check.
+    /// - Returns: A user-facing error message, or `nil` when the text is acceptable.
     public static func validate(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
@@ -124,6 +155,9 @@ public enum JSONBodyValidator {
         }
     }
 
+    /// Pretty-prints JSON text.
+    /// - Parameter text: Body text to format.
+    /// - Returns: The indented JSON text, or `nil` when the text is empty or not valid JSON.
     public static func format(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else { return nil }
@@ -135,6 +169,9 @@ public enum JSONBodyValidator {
         return String(data: pretty, encoding: .utf8)
     }
 
+    /// Whether the text starts with `{` or `[` after trimming whitespace.
+    /// - Parameter text: Body text to inspect.
+    /// - Returns: `true` when the first non-whitespace character opens a JSON object or array.
     public static func looksLikeJSON(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let first = trimmed.first else { return false }

@@ -7,10 +7,14 @@
 
 import SwiftUI
 
+/// Shows the parts of a multipart body with their headers and content.
 struct MultipartView: View {
+    /// Raw multipart body bytes.
     let data: Data
+    /// Value of the `Content-Type` header carrying the boundary.
     let contentType: String?
 
+    /// The view's content.
     var body: some View {
         let parts = parseParts()
         if parts.isEmpty {
@@ -55,6 +59,9 @@ struct MultipartView: View {
         }
     }
 
+    /// Parses the body using the boundary from the content type.
+    /// - Returns: The parsed parts, or an empty array when no boundary is
+    ///   available.
     private func parseParts() -> [MultipartPart] {
         guard let contentType, let boundary = MultipartParser.boundary(from: contentType) else { return [] }
         return MultipartParser.parse(data: data, boundary: boundary)

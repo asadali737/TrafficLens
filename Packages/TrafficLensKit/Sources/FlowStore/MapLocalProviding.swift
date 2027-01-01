@@ -53,6 +53,7 @@ public struct MapLocalOverride: Sendable {
     }
 }
 
+/// Supplies locally generated responses for requests matched by Map Local rules.
 public protocol MapLocalProviding: Sendable {
     /// Answers a request with a locally generated response when a Map Local rule matches.
     /// - Parameter request: The captured request to match.

@@ -7,9 +7,12 @@
 
 import SwiftUI
 
+/// Banner prompting the user to grant keychain access so recording can start.
 struct KeychainAccessBanner: View {
+    /// Shared app model supplying the keychain message and start action.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "lock.trianglebadge.exclamationmark")

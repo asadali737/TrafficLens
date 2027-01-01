@@ -8,9 +8,13 @@
 import SwiftUI
 import SimulatorKit
 
+/// The third step of the Simulator window: restart the selected Simulators so
+/// they pick up the installed certificate.
 struct SimulatorRebootStep: View {
+    /// Shared app model that tracks the selection and runs the reboot task.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Rebooting restarts the selected Simulators so they load the certificate.")

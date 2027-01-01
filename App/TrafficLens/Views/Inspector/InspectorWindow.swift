@@ -8,11 +8,16 @@
 import SwiftUI
 import FlowStore
 
+/// Standalone window that inspects one flow and follows its updates.
 struct InspectorWindow: View {
+    /// Identifier of the flow to inspect.
     let flowID: Int?
+    /// App model providing the flow store.
     @Environment(AppModel.self) private var model
+    /// Latest snapshot of the inspected flow.
     @State private var flow: Flow?
 
+    /// The view's content.
     var body: some View {
         Group {
             if let flow {

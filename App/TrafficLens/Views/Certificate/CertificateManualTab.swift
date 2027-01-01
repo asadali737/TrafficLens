@@ -9,9 +9,12 @@ import SwiftUI
 import AppKit
 import CertificateKit
 
+/// Tab that adds the certificate to the login keychain for manual trust setup.
 struct CertificateManualTab: View {
+    /// Shared app model providing certificate actions.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Add the certificate to your login keychain without trusting it, then set Always Trust in Keychain Access.")
@@ -45,6 +48,7 @@ struct CertificateManualTab: View {
         .padding(16)
     }
 
+    /// Opens the system Keychain Access app.
     private func openKeychainAccess() {
         let url = URL(fileURLWithPath: "/System/Applications/Utilities/Keychain Access.app")
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())

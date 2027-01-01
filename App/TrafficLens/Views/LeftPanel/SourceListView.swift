@@ -8,9 +8,13 @@
 import SwiftUI
 import FlowStore
 
+/// Sidebar listing all flows, pinned hosts, saved calls, apps, and domains.
 struct SourceListView: View {
+    /// Shared app model supplying the sidebar groups and selection.
     @Environment(AppModel.self) private var model
 
+    /// Two-way binding for the list selection that defers model updates until
+    /// after the current view update pass.
     private var selectionBinding: Binding<SourceSelection?> {
         Binding(
             get: { model.sourceSelection },
@@ -44,6 +48,7 @@ struct SourceListView: View {
         }
     }
 
+    /// The view's content.
     var body: some View {
         List(selection: selectionBinding) {
             Section {
@@ -78,6 +83,12 @@ struct SourceListView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    /// Builds a host row with its flow count, pin toggle, and context menu.
+    /// - Parameters:
+    ///   - host: Host name shown in the row.
+    ///   - count: Number of flows for the host, when known.
+    ///   - isPinned: Whether the host is currently pinned.
+    /// - Returns: The row view.
     private func domainRow(_ host: String, count: Int?, isPinned: Bool) -> some View {
         HStack(spacing: 4) {
             Label(host, systemImage: "globe")
@@ -112,10 +123,18 @@ struct SourceListView: View {
         }
     }
 
+    /// Label for the pin control, reflecting the host's current pin state.
+    /// - Parameters:
+    ///   - host: Host name the control applies to.
+    ///   - isPinned: Whether the host is currently pinned.
+    /// - Returns: `Unpin <host>` when pinned, otherwise `Pin <host>`.
     private func pinTitle(for host: String, isPinned: Bool) -> String {
         isPinned ? "Unpin \(host)" : "Pin \(host)"
     }
 
+    /// Label for the SSL proxying menu item, reflecting the host's current state.
+    /// - Parameter host: Host name the item applies to.
+    /// - Returns: `Disable SSL Proxying` when enabled, otherwise `Enable SSL Proxying`.
     private func sslProxyingTitle(for host: String) -> String {
         model.isSSLProxyingEnabled(for: host) ? "Disable SSL Proxying" : "Enable SSL Proxying"
     }

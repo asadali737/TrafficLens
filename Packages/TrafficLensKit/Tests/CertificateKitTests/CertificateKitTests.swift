@@ -11,10 +11,14 @@ import X509
 import SwiftASN1
 @testable import CertificateKit
 
+/// Tests for root CA generation, host certificate signing, keychain persistence, and trust reporting.
 final class CertificateKitTests: XCTestCase {
+    /// Filesystem path of the temporary keychain created for each test.
     private var keychainPath: String!
+    /// Handle to the temporary keychain created for each test.
     private var keychain: SecKeychain?
 
+    /// Creates a fresh temporary keychain for the test.
     override func setUpWithError() throws {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent("TrafficLensTests-\(UUID().uuidString).keychain")
@@ -31,6 +35,7 @@ final class CertificateKitTests: XCTestCase {
         keychain = created
     }
 
+    /// Deletes the temporary keychain and its file.
     override func tearDownWithError() throws {
         if let keychain {
             SecKeychainDelete(keychain)
@@ -40,14 +45,21 @@ final class CertificateKitTests: XCTestCase {
         }
     }
 
+    /// Creates a certificate authority backed by the test keychain.
+    /// - Returns: An authority that stores its key and certificate in the temporary keychain.
     private func makeAuthority() -> CertificateAuthority {
         CertificateAuthority(keychain: KeychainStore(keychainPath: keychainPath))
     }
 
+    /// Parses DER-encoded certificate bytes.
+    /// - Parameter der: DER-encoded certificate data.
+    /// - Returns: The parsed X.509 certificate.
+    /// - Throws: An error when the bytes are not a valid certificate.
     private func parse(_ der: Data) throws -> Certificate {
         try Certificate(derEncoded: Array(der))
     }
 
+    /// Verifies the generated root CA and host certificates carry the expected fields, extensions, and signatures.
     func testGenerateCAAndHostCertificate() throws {
         let authority = makeAuthority()
         let info = try authority.ensureCA()
@@ -117,6 +129,7 @@ final class CertificateKitTests: XCTestCase {
         })
     }
 
+    /// Verifies a CA saved to the keychain is reloaded by a new authority and still signs host certificates.
     func testKeychainPersistence() throws {
         let first = makeAuthority()
         let info = try first.ensureCA()
@@ -133,6 +146,7 @@ final class CertificateKitTests: XCTestCase {
         XCTAssertTrue(caCert.publicKey.isValidSignature(hostCert.signature, for: hostCert))
     }
 
+    /// Verifies reset removes the stored key and certificate so a new CA can be created.
     func testResetDeletesKeyAndCertificate() throws {
         let authority = makeAuthority()
         _ = try authority.ensureCA()
@@ -147,6 +161,7 @@ final class CertificateKitTests: XCTestCase {
         XCTAssertEqual(newInfo.commonName, "TrafficLens Root CA")
     }
 
+    /// Verifies PEM and DER export produce files that round-trip the certificate bytes.
     func testExportPEMAndDER() throws {
         let authority = makeAuthority()
         let info = try authority.ensureCA()
@@ -172,6 +187,7 @@ final class CertificateKitTests: XCTestCase {
         XCTAssertTrue(try String(contentsOf: pemURL, encoding: .utf8).contains("BEGIN CERTIFICATE"))
     }
 
+    /// Verifies the keychain access probe reports access before and after creating the CA.
     func testKeychainAccessProbe() throws {
         let authority = makeAuthority()
         XCTAssertTrue(authority.hasKeychainAccess())
@@ -180,6 +196,7 @@ final class CertificateKitTests: XCTestCase {
         XCTAssertTrue(authority.requestKeychainAccess())
     }
 
+    /// Verifies trust status reports not created, not trusted, and expired states.
     func testTrustStatus() throws {
         let manager = TrustManager()
         XCTAssertEqual(manager.status(for: nil), .notCreated)

@@ -8,9 +8,13 @@
 import SwiftUI
 import SimulatorKit
 
+/// The window that walks through trusting the certificate, preparing Simulators
+/// and rebooting them.
 struct SimulatorWindow: View {
+    /// Shared app model that drives the Simulator steps.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {

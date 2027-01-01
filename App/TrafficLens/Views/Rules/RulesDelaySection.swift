@@ -8,9 +8,12 @@
 import SwiftUI
 import RuleEngine
 
+/// Delay field for the selected Map Local rule.
 struct RulesDelaySection: View {
+    /// Editor model holding the rule draft.
     @Bindable var editor: RulesEditorModel
 
+    /// The view's content.
     var body: some View {
         HStack(spacing: 8) {
             Text("Delay")

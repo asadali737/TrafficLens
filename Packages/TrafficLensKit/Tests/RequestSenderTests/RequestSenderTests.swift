@@ -18,27 +18,44 @@ import ProxyCore
 
 // MARK: - Test server
 
+/// HTTP test server that records every request it receives.
 final class SenderTestServer: @unchecked Sendable {
+    /// Request received by the test server.
     struct CapturedRequest: Sendable {
+        /// HTTP method of the request.
         var method: String
+        /// Request target as sent on the wire.
         var uri: String
+        /// Request headers in arrival order.
         var headers: [(name: String, value: String)]
+        /// Request body bytes.
         var body: Data
 
+        /// Looks up a header value case-insensitively.
+        /// - Parameter name: Header name to find.
+        /// - Returns: The first matching header value, or `nil` when absent.
         func header(_ name: String) -> String? {
             headers.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.value
         }
     }
 
+    /// Event loop group serving the server channel.
     private let group: MultiThreadedEventLoopGroup
+    /// Listening channel.
     private let channel: Channel
+    /// Requests captured so far.
     private let captured = OSAllocatedUnfairLock(initialState: [CapturedRequest]())
+    /// Port the server is listening on.
     let port: Int
 
+    /// Requests captured so far.
     var requests: [CapturedRequest] {
         captured.withLock { $0 }
     }
 
+    /// Starts a server that records requests and answers with the given responder.
+    /// - Parameter responder: Closure returning status, headers, and body for each request.
+    /// - Throws: An error when the server cannot bind.
     init(responder: @escaping @Sendable (CapturedRequest) -> (HTTPResponseStatus, [(String, String)], Data)) async throws {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
         self.group = group
@@ -62,21 +79,33 @@ final class SenderTestServer: @unchecked Sendable {
         self.port = channel.localAddress?.port ?? 0
     }
 
+    /// Closes the listening channel and shuts down the event loop group.
     func shutdown() async {
         try? await channel.close().get()
         try? await group.shutdownGracefully()
     }
 }
 
+/// Channel handler that records each request and writes the responder's response.
 final class SenderTestHandler: ChannelInboundHandler, @unchecked Sendable {
+    /// Inbound part type decoded by the HTTP request decoder.
     typealias InboundIn = HTTPServerRequestPart
+    /// Outbound part type encoded by the HTTP response encoder.
     typealias OutboundOut = HTTPServerResponsePart
 
+    /// Shared list of captured requests.
     private let captured: OSAllocatedUnfairLock<[SenderTestServer.CapturedRequest]>
+    /// Closure returning status, headers, and body for each request.
     private let responder: @Sendable (SenderTestServer.CapturedRequest) -> (HTTPResponseStatus, [(String, String)], Data)
+    /// Head of the request currently being received.
     private var head: HTTPRequestHead?
+    /// Body bytes accumulated for the current request.
     private var body = Data()
 
+    /// Creates a handler that records requests and answers with the given responder.
+    /// - Parameters:
+    ///   - captured: Shared list of captured requests.
+    ///   - responder: Closure returning status, headers, and body for each request.
     init(
         captured: OSAllocatedUnfairLock<[SenderTestServer.CapturedRequest]>,
         responder: @escaping @Sendable (SenderTestServer.CapturedRequest) -> (HTTPResponseStatus, [(String, String)], Data)
@@ -85,6 +114,10 @@ final class SenderTestHandler: ChannelInboundHandler, @unchecked Sendable {
         self.responder = responder
     }
 
+    /// Accumulates request parts, records the request, and writes the response.
+    /// - Parameters:
+    ///   - context: Channel handler context.
+    ///   - data: Inbound HTTP request part.
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
         let part = unwrapInboundIn(data)
         switch part {
@@ -120,9 +153,12 @@ final class SenderTestHandler: ChannelInboundHandler, @unchecked Sendable {
 
 // MARK: - Tests
 
+/// Tests for request validation, raw editing, and replaying requests through the sender.
 final class RequestSenderTests: XCTestCase {
+    /// Servers started by the current test, shut down during teardown.
     private var servers: [SenderTestServer] = []
 
+    /// Shuts down every server started by the test.
     override func tearDown() async throws {
         for server in servers {
             await server.shutdown()
@@ -131,6 +167,10 @@ final class RequestSenderTests: XCTestCase {
         try await super.tearDown()
     }
 
+    /// Starts a test server and tracks it for teardown.
+    /// - Parameter responder: Closure returning status, headers, and body for each request.
+    /// - Returns: The started server.
+    /// - Throws: An error when the server cannot bind.
     private func startServer(
         responder: @escaping @Sendable (SenderTestServer.CapturedRequest) -> (HTTPResponseStatus, [(String, String)], Data)
     ) async throws -> SenderTestServer {
@@ -139,6 +179,13 @@ final class RequestSenderTests: XCTestCase {
         return server
     }
 
+    /// Polls the store until the flow with the given identifier leaves the pending state.
+    /// - Parameters:
+    ///   - store: Store to poll.
+    ///   - id: Identifier of the flow to wait for.
+    ///   - timeout: Maximum time to wait in seconds.
+    /// - Returns: The flow once it is no longer pending.
+    /// - Throws: An error when the flow was not recorded before the timeout.
     private func waitForFlow(store: FlowStore, id: Int, timeout: TimeInterval = 3) async throws -> Flow {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -152,6 +199,7 @@ final class RequestSenderTests: XCTestCase {
 
     // MARK: - Validation
 
+    /// Verifies URL, header name, header value, and raw message validation reject invalid input.
     func testValidation() {
         XCTAssertThrowsError(try RequestValidator.validateURL("not a url"))
         XCTAssertThrowsError(try RequestValidator.validateURL("ftp://example.com"))
@@ -171,6 +219,7 @@ final class RequestSenderTests: XCTestCase {
         XCTAssertThrowsError(try RequestValidator.parseRaw("GET http://example.com/ HTTP/1.1\r\nBad Header\r\n\r\n", originalFlowID: nil))
     }
 
+    /// Verifies a draft rendered as raw text parses back into the same request.
     func testRawRoundTrip() throws {
         let draft = RequestDraft(
             method: "POST",
@@ -194,6 +243,7 @@ final class RequestSenderTests: XCTestCase {
 
     // MARK: - Sending
 
+    /// Verifies edited query, header, and JSON body reach the server and are recorded as a resent flow.
     func testEditedQueryHeaderAndJSONReachServer() async throws {
         let server = try await startServer { request in
             let echo = "{\"method\":\"\(request.method)\",\"uri\":\"\(request.uri)\",\"header\":\"\(request.header("X-Test") ?? "")\",\"body\":\(String(decoding: request.body, as: UTF8.self))}"
@@ -232,6 +282,7 @@ final class RequestSenderTests: XCTestCase {
         XCTAssertTrue(String(decoding: completed.response?.body?.data() ?? Data(), as: UTF8.self).contains("\"name\":\"Grace\""))
     }
 
+    /// Verifies sending the same binary draft twice uploads identical bytes both times.
     func testRepeatedUploadIdenticalChecksum() async throws {
         let server = try await startServer { request in
             let digest = SHA256.hash(data: request.body).map { String(format: "%02x", $0) }.joined()
@@ -264,6 +315,7 @@ final class RequestSenderTests: XCTestCase {
         XCTAssertEqual(server.requests[1].body, payload)
     }
 
+    /// Verifies a redirect response is recorded as-is without following the Location header.
     func testDoesNotFollowRedirects() async throws {
         let server = try await startServer { _ in
             (.found, [("Location", "http://127.0.0.1/other")], Data())
@@ -285,6 +337,7 @@ final class RequestSenderTests: XCTestCase {
         XCTAssertEqual(server.requests.count, 1)
     }
 
+    /// Verifies Host and Content-Length are recalculated and proxy hop-by-hop headers are dropped.
     func testRecalculatesContentLengthHostAndDropsProxyHeaders() async throws {
         let server = try await startServer { _ in
             (.ok, [], Data("ok".utf8))
@@ -319,6 +372,7 @@ final class RequestSenderTests: XCTestCase {
         XCTAssertEqual(received.body, Data("hello".utf8))
     }
 
+    /// Verifies a Map Local handler answers the request without contacting the server.
     func testMapLocalHookSkipsServer() async throws {
         let server = try await startServer { _ in
             (.ok, [], Data("server".utf8))
@@ -353,6 +407,7 @@ final class RequestSenderTests: XCTestCase {
         XCTAssertTrue(server.requests.isEmpty)
     }
 
+    /// Verifies a refused connection records a failed flow with the connection error.
     func testConnectionRefusedRecordsFailedFlow() async throws {
         let probe = try await startServer { _ in (.ok, [], Data()) }
         let closedPort = probe.port

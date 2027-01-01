@@ -183,6 +183,7 @@ final class AppModel {
     /// Transient confirmation message shown after saving a call.
     var savedCallMessage: String?
 
+    /// Controller that drives the flow table and applies incremental row updates.
     weak var tableController: FlowTableController?
 
     /// Running proxy server, or `nil` when it is stopped.

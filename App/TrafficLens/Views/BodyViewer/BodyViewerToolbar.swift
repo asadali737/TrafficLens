@@ -8,17 +8,28 @@
 import SwiftUI
 import AppKit
 
+/// Toolbar above the body viewer with the mode picker, search field, copy and
+/// export actions.
 struct BodyViewerToolbar: View {
+    /// Selected presentation mode.
     @Binding var mode: BodyMode
+    /// Text the user is searching for.
     @Binding var searchText: String
+    /// Counter incremented to advance to the next search match.
     @Binding var searchToken: Int
+    /// Modes offered in the picker.
     let availableModes: [BodyMode]
+    /// Decoded body bytes used for copying and exporting.
     let decoded: Data
+    /// Detected format of the body.
     let format: BodyFormat
+    /// Maximum number of bytes rendered in text modes.
     let textDisplayLimit: Int
 
+    /// Message shown in the export failure alert, or `nil` when no alert is shown.
     @State private var exportError: String?
 
+    /// The view's content.
     var body: some View {
         HStack(spacing: 8) {
             Picker("Format", selection: $mode) {
@@ -68,10 +79,13 @@ struct BodyViewerToolbar: View {
         }
     }
 
+    /// Binding that presents the export failure alert while `exportError` is set.
     private var exportErrorBinding: Binding<Bool> {
         Binding(get: { exportError != nil }, set: { if !$0 { exportError = nil } })
     }
 
+    /// Copies the body to the pasteboard, as an image when the format is an
+    /// image and as text otherwise.
     private func copy() {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
@@ -93,6 +107,7 @@ struct BodyViewerToolbar: View {
         pasteboard.setString(text, forType: .string)
     }
 
+    /// Prompts for a destination and writes the decoded body bytes to disk.
     private func export() {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "body.\(fileExtension)"
@@ -105,6 +120,7 @@ struct BodyViewerToolbar: View {
         }
     }
 
+    /// File extension suggested for the exported body.
     private var fileExtension: String {
         switch format {
         case .json: "json"

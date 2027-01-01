@@ -12,9 +12,12 @@ import FlowStore
 import CertificateKit
 @testable import ProxyCore
 
+/// Tests for SSL proxying rule matching and HTTPS decryption through the proxy.
 final class ProxyCoreHTTPSTests: XCTestCase {
+    /// Cleanup closures run in reverse order after each test.
     private var cleanups: [() -> Void] = []
 
+    /// Runs every registered cleanup closure and clears the list.
     override func tearDown() {
         for cleanup in cleanups.reversed() {
             cleanup()
@@ -23,12 +26,19 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         super.tearDown()
     }
 
+    /// Creates a certificate authority backed by a temporary keychain that is removed after the test.
+    /// - Returns: A certificate authority for the test.
+    /// - Throws: An error when the temporary keychain cannot be created.
     private func makeAuthority() throws -> CertificateAuthority {
         let keychain = try makeTemporaryKeychain()
         cleanups.append(keychain.cleanup)
         return CertificateAuthority(keychain: KeychainStore(keychainPath: keychain.path))
     }
 
+    /// Writes PEM text to a temporary file that is removed after the test.
+    /// - Parameter pem: PEM-encoded certificate text.
+    /// - Returns: Filesystem path of the written file.
+    /// - Throws: An error when the file cannot be written.
     private func writePEM(_ pem: String) throws -> String {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("TrafficLensTests-\(UUID().uuidString).pem")
@@ -37,6 +47,12 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         return url.path
     }
 
+    /// Polls the store until the first flow leaves the pending state.
+    /// - Parameters:
+    ///   - store: Store to poll.
+    ///   - timeout: Maximum time to wait in seconds.
+    /// - Returns: The first flow in the store.
+    /// - Throws: An error when no flow was recorded before the timeout.
     private func waitForCompletedFlow(store: FlowStore, timeout: TimeInterval = 5) async throws -> Flow {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
@@ -50,6 +66,7 @@ final class ProxyCoreHTTPSTests: XCTestCase {
 
     // MARK: - Rule matching
 
+    /// Verifies include, exclude, wildcard, app, disabled, and master-switch rules decide decryption.
     func testSSLProxyingMatcher() {
         let include = SSLProxyingRule(pattern: "example.com")
         let exclude = SSLProxyingRule(pattern: "api.example.com")
@@ -88,6 +105,7 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         XCTAssertTrue(SSLProxyingMatcher.shouldDecrypt(host: "example.com", clientApp: "curl", configuration: wildcardInclude))
     }
 
+    /// Verifies duplicate include and exclude patterns are collapsed case-insensitively.
     func testSSLProxyingConfigurationDeduplicatesRules() {
         let configuration = SSLProxyingConfiguration(
             include: [
@@ -109,6 +127,12 @@ final class ProxyCoreHTTPSTests: XCTestCase {
 
     // MARK: - HTTPS integration
 
+    /// Starts a TLS test server using a host certificate from the given authority.
+    /// - Parameters:
+    ///   - serverAuthority: Authority that signs the server's `localhost` certificate.
+    ///   - responder: Closure that produces the response for each request.
+    /// - Returns: The started TLS server.
+    /// - Throws: An error when the certificate or server cannot be created.
     private func makeServer(
         serverAuthority: CertificateAuthority,
         responder: @escaping @Sendable (TestRequest) -> TestResponse
@@ -123,6 +147,15 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         return server
     }
 
+    /// Starts a proxy that trusts the test server's CA and uses the given SSL proxying rules.
+    /// - Parameters:
+    ///   - store: Store that receives captured flows.
+    ///   - serverAuthority: Authority whose CA the proxy trusts upstream.
+    ///   - mitmAuthority: Authority that signs generated host certificates.
+    ///   - sslProxying: Store of SSL proxying rules.
+    ///   - isDecryptionEnabled: Whether HTTPS decryption is enabled.
+    /// - Returns: The started proxy server.
+    /// - Throws: An error when the proxy fails to start.
     private func makeProxy(
         store: FlowStore,
         serverAuthority: CertificateAuthority,
@@ -148,6 +181,7 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         return proxy
     }
 
+    /// Verifies a matching HTTPS host is decrypted and recorded with TLS details.
     func testHTTPSDecryption() async throws {
         let serverAuthority = try makeAuthority()
         let mitmAuthority = try makeAuthority()
@@ -194,6 +228,7 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         XCTAssertNotNil(flow.connection.certificateExpiry)
     }
 
+    /// Verifies HTTPS is tunnelled as CONNECT when decryption is disabled.
     func testHTTPSDecryptionDisabledTunnels() async throws {
         let serverAuthority = try makeAuthority()
         let mitmAuthority = try makeAuthority()
@@ -229,6 +264,7 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         XCTAssertEqual(flow.request.method, "CONNECT")
     }
 
+    /// Verifies hosts with no matching include rule are tunnelled instead of decrypted.
     func testHTTPSUnmatchedHostTunnels() async throws {
         let serverAuthority = try makeAuthority()
         let mitmAuthority = try makeAuthority()
@@ -262,6 +298,7 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         XCTAssertEqual(flow.response?.status, 200)
     }
 
+    /// Verifies an exclude rule wins over a wildcard include rule.
     func testHTTPSExcludeWins() async throws {
         let serverAuthority = try makeAuthority()
         let mitmAuthority = try makeAuthority()
@@ -298,6 +335,7 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         XCTAssertEqual(flow.transport, .httpsTunnelled)
     }
 
+    /// Verifies an untrusted upstream certificate fails the flow with a TLS error.
     func testHTTPSInvalidServerCertificateFails() async throws {
         let serverAuthority = try makeAuthority()
         let untrustedAuthority = try makeAuthority()
@@ -333,6 +371,7 @@ final class ProxyCoreHTTPSTests: XCTestCase {
         XCTAssertTrue(flow.error?.contains("TLS error") ?? false, "Unexpected error: \(flow.error ?? "nil")")
     }
 
+    /// Verifies a client that does not trust the TrafficLens CA rejects the generated host certificate.
     func testHTTPSClientRejectsGeneratedCertificate() async throws {
         let serverAuthority = try makeAuthority()
         let mitmAuthority = try makeAuthority()

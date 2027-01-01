@@ -8,11 +8,17 @@
 import SwiftUI
 import SimulatorKit
 
+/// A selectable row for one Simulator device, showing its state and the outcome
+/// of the last prepare attempt.
 struct SimulatorDeviceRow: View {
+    /// The Simulator device shown in the row.
     let device: SimulatorDevice
+    /// Outcome of the last prepare attempt for this device, when one has run.
     let result: SimulatorResult?
+    /// Shared app model that owns the Simulator selection.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         HStack(spacing: 8) {
             Toggle("Select \(device.name)", isOn: isSelected)
@@ -36,6 +42,7 @@ struct SimulatorDeviceRow: View {
         }
     }
 
+    /// A binding that reads and writes whether this device is selected for preparation.
     private var isSelected: Binding<Bool> {
         Binding {
             model.selectedSimulatorIDs.contains(device.udid)

@@ -8,13 +8,20 @@
 import SwiftUI
 import ProxyCore
 
+/// Window for editing the SSL proxying include and exclude rules.
 struct SSLProxyingWindow: View {
+    /// Shared app model providing the stored configuration.
     @Environment(AppModel.self) private var model
+    /// Working copy of the SSL proxying configuration.
     @State private var configuration = SSLProxyingConfiguration()
+    /// Rule list currently shown.
     @State private var tab: RuleTab = .include
+    /// Whether the initial configuration has been loaded.
     @State private var loaded = false
+    /// Warning shown when a duplicate or blank rule is rejected.
     @State private var duplicateMessage: String?
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -74,10 +81,12 @@ struct SSLProxyingWindow: View {
         }
     }
 
+    /// Binding to the rule list for the selected tab.
     private var rules: Binding<[SSLProxyingRule]> {
         tab == .include ? $configuration.include : $configuration.exclude
     }
 
+    /// Editable list of rules for the selected tab.
     private var rulesList: some View {
         List {
             ForEach(rules) { $rule in
@@ -107,6 +116,7 @@ struct SSLProxyingWindow: View {
         .listStyle(.plain)
     }
 
+    /// Appends a blank rule to the selected tab, unless one already exists.
     private func addRule() {
         let list = tab == .include ? configuration.include : configuration.exclude
         if list.contains(where: { $0.normalizedPattern.isEmpty }) {
@@ -122,6 +132,8 @@ struct SSLProxyingWindow: View {
         duplicateMessage = nil
     }
 
+    /// Removes the rule with the given identifier from the selected tab.
+    /// - Parameter id: Identifier of the rule to remove.
     private func removeRule(_ id: UUID) {
         if tab == .include {
             configuration.include.removeAll { $0.id == id }

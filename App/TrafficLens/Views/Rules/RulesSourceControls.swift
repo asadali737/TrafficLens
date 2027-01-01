@@ -8,9 +8,12 @@
 import SwiftUI
 import RuleEngine
 
+/// Source-specific controls for the message, file, and directory response modes.
 struct RulesSourceControls: View {
+    /// Editor model holding the rule draft.
     @Bindable var editor: RulesEditorModel
 
+    /// The view's content.
     var body: some View {
         switch editor.draft?.source ?? .message {
         case .message:

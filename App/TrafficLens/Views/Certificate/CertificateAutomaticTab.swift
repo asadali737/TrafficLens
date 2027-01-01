@@ -8,9 +8,12 @@
 import SwiftUI
 import CertificateKit
 
+/// Tab that installs the root certificate into the System keychain and trusts it.
 struct CertificateAutomaticTab: View {
+    /// Shared app model providing certificate actions and status.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Install the certificate in the System keychain and trust it as a root. macOS asks for an administrator password.")

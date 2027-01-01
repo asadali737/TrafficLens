@@ -14,58 +14,77 @@ import RuleEngine
 @MainActor
 @Observable
 final class RulesEditorModel {
+    /// Identifier of the rule selected in the list.
     var selectedID: UUID?
+    /// Working copy of the selected rule being edited.
     var draft: MapLocalRule?
+    /// Raw HTTP message text shown in the response editor.
     var rawMessage = ""
+    /// Error produced while parsing `rawMessage`, if any.
     var rawError: String?
+    /// Warning about the JSON body of the draft, if any.
     var jsonWarning: String?
+    /// Warning shown when the draft pattern duplicates another rule.
     var duplicateWarning: String?
 
+    /// HTTP method choices offered by the method picker.
     static let methods = ["Any", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]
 
     /// Cached description of the selected local file, refreshed when the path changes.
     private(set) var fileInfoText: String?
 
+    /// Shared app model that owns the rule store.
     private let model: AppModel
+    /// Whether the initial selection has already been loaded.
     private var loaded = false
+    /// Pending debounced save task.
     private var saveTask: Task<Void, Never>?
 
+    /// Creates an editor model backed by the given app model.
+    /// - Parameter model: Shared app model that owns the rule store.
     init(model: AppModel) {
         self.model = model
     }
 
     // MARK: - Draft projections
 
+    /// Name of the draft rule, committing edits after a short delay.
     var draftName: String {
         get { draft?.name ?? "" }
         set { draft?.name = newValue; scheduleCommit() }
     }
 
+    /// URL pattern of the draft rule, committing edits after a short delay.
     var draftPattern: String {
         get { draft?.pattern ?? "" }
         set { draft?.pattern = newValue; scheduleCommit() }
     }
 
+    /// Pattern matching kind of the draft rule, committing edits after a short delay.
     var draftPatternKind: MapLocalPatternKind {
         get { draft?.patternKind ?? .wildcard }
         set { draft?.patternKind = newValue; scheduleCommit() }
     }
 
+    /// Whether the draft rule matches the query string, committing edits after a short delay.
     var draftIncludeQuery: Bool {
         get { draft?.includeQuery ?? true }
         set { draft?.includeQuery = newValue; scheduleCommit() }
     }
 
+    /// HTTP method filter of the draft rule, committing edits after a short delay.
     var draftMethod: String {
         get { draft?.method ?? "Any" }
         set { draft?.method = newValue; scheduleCommit() }
     }
 
+    /// Artificial delay in milliseconds applied by the draft rule.
     var draftDelayMilliseconds: Int {
         get { draft?.delayMilliseconds ?? 0 }
         set { draft?.delayMilliseconds = max(0, newValue); scheduleCommit() }
     }
 
+    /// Response source of the draft rule.
     var draftSource: MapLocalSource {
         get { draft?.source ?? .message }
         set { setSource(newValue) }
@@ -73,6 +92,7 @@ final class RulesEditorModel {
 
     // MARK: - Selection
 
+    /// Selects the requested rule, or the first rule, the first time the window opens.
     func loadInitialSelection() {
         guard !loaded else { return }
         loaded = true
@@ -84,12 +104,16 @@ final class RulesEditorModel {
         }
     }
 
+    /// Selects the given rule and loads it into the draft.
+    /// - Parameter rule: Rule to select.
     func select(_ rule: MapLocalRule) {
         flushPendingCommit()
         selectedID = rule.id
         loadDraft(rule)
     }
 
+    /// Reacts to a list selection change by loading the newly selected rule.
+    /// - Parameter newValue: Identifier of the newly selected rule, or `nil` when cleared.
     func selectionChanged(to newValue: UUID?) {
         guard let newValue, let rule = model.mapLocalRules.first(where: { $0.id == newValue }) else {
             if newValue == nil {
@@ -108,6 +132,8 @@ final class RulesEditorModel {
 
     // MARK: - Draft
 
+    /// Loads a rule into the draft and refreshes the raw message and warnings.
+    /// - Parameter rule: Rule to load.
     func loadDraft(_ rule: MapLocalRule) {
         draft = rule
         rawMessage = MapLocalMessageCodec.encode(
@@ -122,6 +148,7 @@ final class RulesEditorModel {
         refreshFileInfo()
     }
 
+    /// Writes the draft back to the store unless its pattern duplicates another rule.
     func commitDraft() {
         guard let draft else { return }
         if model.ruleStore.isDuplicatePattern(draft.pattern, excluding: draft.id) {
@@ -150,6 +177,7 @@ final class RulesEditorModel {
         commitDraft()
     }
 
+    /// Parses the raw HTTP message and applies its status, headers, body, and file path to the draft.
     func parseRawMessage() {
         guard var current = draft else { return }
         do {
@@ -192,6 +220,7 @@ final class RulesEditorModel {
         }
     }
 
+    /// Recomputes the JSON warning for the draft body when it looks like JSON.
     func updateJSONWarning() {
         guard let draft, draft.source == .message, JSONBodyValidator.looksLikeJSON(draft.body) else {
             jsonWarning = nil
@@ -200,6 +229,7 @@ final class RulesEditorModel {
         jsonWarning = JSONBodyValidator.validate(draft.body)
     }
 
+    /// Pretty-prints the draft body as JSON and writes the result back to the store.
     func formatJSON() {
         guard var current = draft, let formatted = JSONBodyValidator.format(current.body) else { return }
         current.body = formatted
@@ -214,6 +244,8 @@ final class RulesEditorModel {
         updateJSONWarning()
     }
 
+    /// Switches the draft response source and rewrites the raw message accordingly.
+    /// - Parameter source: New response source.
     func setSource(_ source: MapLocalSource) {
         guard var current = draft else { return }
         current.source = source
@@ -235,6 +267,7 @@ final class RulesEditorModel {
 
     // MARK: - File pickers
 
+    /// Prompts for a local file and serves it as the rule's response body.
     func selectLocalFile() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
@@ -258,6 +291,7 @@ final class RulesEditorModel {
         refreshFileInfo()
     }
 
+    /// Prompts for a folder whose files map to URL paths under the rule's pattern.
     func selectDirectory() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -271,6 +305,7 @@ final class RulesEditorModel {
         model.updateMapLocalRule(current)
     }
 
+    /// Prompts for a file and inserts a `<FILE_URL>` reference into the message body.
     func insertFileReference() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
@@ -291,6 +326,7 @@ final class RulesEditorModel {
         updateJSONWarning()
     }
 
+    /// Prompts for the folder used for generated Map Local files.
     func chooseDefaultFolder() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -302,6 +338,9 @@ final class RulesEditorModel {
         model.setMapLocalDefaultFolder(url)
     }
 
+    /// Describes the file at the given path for display in the source controls.
+    /// - Parameter path: File system path to inspect.
+    /// - Returns: A short status string describing the file, or why it cannot be served.
     func fileInfo(_ path: String) -> String {
         let expanded = (path as NSString).expandingTildeInPath
         let url = URL(fileURLWithPath: expanded)
@@ -327,6 +366,7 @@ final class RulesEditorModel {
 
     // MARK: - Rule list actions
 
+    /// Appends a new rule with a unique pattern and selects it.
     func addRule() {
         let base = "https://example.com/api/*"
         var pattern = base
@@ -343,6 +383,7 @@ final class RulesEditorModel {
         select(rule)
     }
 
+    /// Deletes the selected rule and selects the next remaining rule.
     func deleteSelected() {
         guard let id = selectedID else { return }
         let remaining = model.mapLocalRules.filter { $0.id != id }
@@ -358,6 +399,9 @@ final class RulesEditorModel {
         }
     }
 
+    /// Reports whether the selected rule can move by the given offset.
+    /// - Parameter offset: Number of positions to move, negative for up.
+    /// - Returns: `true` when the resulting index stays within the rule list.
     func canMove(by offset: Int) -> Bool {
         guard let id = selectedID,
               let index = model.mapLocalRules.firstIndex(where: { $0.id == id }) else { return false }
@@ -365,6 +409,8 @@ final class RulesEditorModel {
         return target >= 0 && target < model.mapLocalRules.count
     }
 
+    /// Moves the selected rule by the given offset within the rule list.
+    /// - Parameter offset: Number of positions to move, negative for up.
     func moveSelected(by offset: Int) {
         guard let id = selectedID,
               let index = model.mapLocalRules.firstIndex(where: { $0.id == id }) else { return }

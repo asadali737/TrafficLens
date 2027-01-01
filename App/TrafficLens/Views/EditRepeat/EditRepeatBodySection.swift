@@ -8,9 +8,12 @@
 import SwiftUI
 import RequestSender
 
+/// Body editor for the request, switching between no body, a file, and text formats.
 struct EditRepeatBodySection: View {
+    /// Editor holding the request being edited.
     @Bindable var editor: EditRepeatEditor
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {

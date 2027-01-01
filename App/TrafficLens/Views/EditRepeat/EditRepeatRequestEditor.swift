@@ -9,10 +9,14 @@ import SwiftUI
 import FlowStore
 import RequestSender
 
+/// Request editor with the method and URL fields, the Params/Raw switch and the footer.
 struct EditRepeatRequestEditor: View {
+    /// Editor holding the request being edited.
     @Bindable var editor: EditRepeatEditor
+    /// Currently selected editing mode.
     @Binding var tab: EditorTab
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {

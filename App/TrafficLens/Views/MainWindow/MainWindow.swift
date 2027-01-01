@@ -7,21 +7,31 @@
 
 import SwiftUI
 
+/// Root window layout combining the toolbar, sidebar, flow list, inspector, and
+/// status bar.
 struct MainWindow: View {
+    /// Shared app model supplying window state and actions.
     @Environment(AppModel.self) private var model
+    /// Action used to open the auxiliary windows.
     @Environment(\.openWindow) private var openWindow
+    /// Height of the inspector pane in points.
     @State private var inspectorHeight: CGFloat = 260
+    /// Inspector height captured when a drag begins.
     @State private var dragStartHeight: CGFloat?
+    /// Height available to the flow list and inspector together.
     @State private var availableHeight: CGFloat = 600
 
+    /// Largest inspector height that still leaves room for the flow list.
     private var maxInspectorHeight: CGFloat {
         max(180, availableHeight - 205)
     }
 
+    /// Inspector height clamped to the allowed range.
     private var clampedInspectorHeight: CGFloat {
         min(max(inspectorHeight, 180), maxInspectorHeight)
     }
 
+    /// The view's content.
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {

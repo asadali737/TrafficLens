@@ -9,12 +9,21 @@ import Foundation
 
 // MARK: - JSON tree
 
+/// A node in the JSON outline tree, holding either a scalar value or children.
 struct JSONNode: Identifiable {
+    /// JSON path of the node, used as its identity.
     let id: String
+    /// Object key or array index label, or `nil` for the root.
     let key: String?
+    /// Rendered scalar value, or `nil` for objects and arrays.
     let value: String?
+    /// Child nodes for objects and arrays, or `nil` for scalars.
     let children: [JSONNode]?
 
+    /// Parses JSON bytes into a tree of nodes.
+    /// - Parameter data: Raw JSON bytes, including bare fragments.
+    /// - Returns: A single-element array holding the root node, or `nil` when the
+    ///   data is not valid JSON.
     static func parse(_ data: Data) -> [JSONNode]? {
         guard let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
             return nil
@@ -22,6 +31,12 @@ struct JSONNode: Identifiable {
         return [node(from: object, key: nil, path: "$")]
     }
 
+    /// Builds a node for a decoded JSON value, recursing into containers.
+    /// - Parameters:
+    ///   - object: Value produced by `JSONSerialization`.
+    ///   - key: Object key or array index label for the node.
+    ///   - path: JSON path used as the node identity.
+    /// - Returns: The node representing the value.
     private static func node(from object: Any, key: String?, path: String) -> JSONNode {
         if let dictionary = object as? [String: Any] {
             let children = dictionary.keys.sorted().compactMap { childKey in

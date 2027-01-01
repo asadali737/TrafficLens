@@ -8,9 +8,12 @@
 import SwiftUI
 import FlowStore
 
+/// Lists cookies with their values and any `Set-Cookie` attributes.
 struct CookieListView: View {
+    /// Cookies to display.
     let cookies: [Cookie]
 
+    /// The view's content.
     var body: some View {
         if cookies.isEmpty {
             ContentUnavailableView("No Cookies", systemImage: "circle.dashed")

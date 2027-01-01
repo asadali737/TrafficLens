@@ -68,6 +68,7 @@ public enum BodyStorage: Sendable, Hashable {
     }
 }
 
+/// Persistence support for bodies stored inline or on disk.
 extension BodyStorage: Codable {
     /// Keys used to encode the storage kind and its payload.
     private enum CodingKeys: String, CodingKey {

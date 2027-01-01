@@ -7,9 +7,13 @@
 
 import SwiftUI
 
+/// Main content pane combining the filter bar with either the live flow table
+/// or the Saved API list.
 struct FlowListPane: View {
+    /// Shared app model supplying flows and the current source selection.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(spacing: 0) {
             if model.keychainAccessRequired {

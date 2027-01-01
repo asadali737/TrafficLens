@@ -8,10 +8,14 @@
 import SwiftUI
 import RuleEngine
 
+/// Window that hosts the Map Local rule editor.
 struct RulesWindow: View {
+    /// Shared app model passed to the editor model.
     @Environment(AppModel.self) private var model
+    /// Editor model created once the window appears.
     @State private var editor: RulesEditorModel?
 
+    /// The view's content.
     var body: some View {
         Group {
             if let editor {

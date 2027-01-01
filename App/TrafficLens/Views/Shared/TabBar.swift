@@ -7,14 +7,20 @@
 
 import SwiftUI
 
+/// A tab that can be shown in an inspector tab bar.
 protocol InspectorTab: Hashable, Identifiable, CaseIterable {
+    /// Label shown on the tab button.
     var title: String { get }
 }
 
+/// Horizontal bar of selectable inspector tabs.
 struct TabBar<Tab: InspectorTab>: View {
+    /// Tabs to display, in order.
     let items: [Tab]
+    /// Currently selected tab.
     @Binding var selection: Tab
 
+    /// The view's content.
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 2) {

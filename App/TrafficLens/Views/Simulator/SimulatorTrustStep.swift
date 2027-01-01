@@ -8,10 +8,15 @@
 import SwiftUI
 import CertificateKit
 
+/// The first step of the Simulator window: confirm the certificate is trusted
+/// on this Mac before preparing Simulators.
 struct SimulatorTrustStep: View {
+    /// Shared app model that reports the certificate trust status.
     @Environment(AppModel.self) private var model
+    /// Opens the certificate window when the certificate still needs trusting.
     @Environment(\.openWindow) private var openWindow
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {

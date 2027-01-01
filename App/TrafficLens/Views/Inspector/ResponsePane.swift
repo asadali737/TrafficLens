@@ -8,10 +8,14 @@
 import SwiftUI
 import FlowStore
 
+/// Tabbed pane showing the response side of a flow.
 struct ResponsePane: View {
+    /// Flow whose response is displayed.
     let flow: Flow
+    /// Tab currently selected in the pane.
     @Binding var tab: ResponseTab
 
+    /// The view's content.
     var body: some View {
         VStack(spacing: 0) {
             TabBar(items: ResponseTab.allCases, selection: $tab)

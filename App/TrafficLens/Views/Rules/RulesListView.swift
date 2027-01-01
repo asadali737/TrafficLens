@@ -8,10 +8,14 @@
 import SwiftUI
 import RuleEngine
 
+/// Sidebar list of Map Local rules with add, delete, and reorder controls.
 struct RulesListView: View {
+    /// Editor model driving selection and list actions.
     @Bindable var editor: RulesEditorModel
+    /// Shared app model supplying the rule list.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(spacing: 0) {
             List(selection: $editor.selectedID) {

@@ -7,9 +7,13 @@
 
 import SwiftUI
 
+/// Displays a JSON payload as an expandable outline, or a placeholder when the
+/// data cannot be parsed.
 struct JSONTreeView: View {
+    /// Raw JSON bytes to display.
     let data: Data
 
+    /// The view's content.
     var body: some View {
         if let nodes = JSONNode.parse(data) {
             List {

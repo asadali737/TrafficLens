@@ -19,29 +19,52 @@ import CertificateKit
 
 // MARK: - Test HTTP server
 
+/// Request received by the test HTTP server.
 struct TestRequest: Sendable {
+    /// HTTP method of the request.
     var method: String
+    /// Request target as sent on the wire.
     var uri: String
+    /// Request headers in arrival order.
     var headers: [(name: String, value: String)]
+    /// Request body bytes.
     var body: Data
 
+    /// Looks up a header value case-insensitively.
+    /// - Parameter name: Header name to find.
+    /// - Returns: The first matching header value, or `nil` when absent.
     func header(_ name: String) -> String? {
         headers.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.value
     }
 }
 
+/// Response the test HTTP server should send.
 struct TestResponse: Sendable {
+    /// How the response body is framed on the wire.
     enum Framing: Sendable {
+        /// Send a `Content-Length` header.
         case contentLength
+        /// Send a chunked transfer encoding.
         case chunked
+        /// Close the connection to delimit the body.
         case closeDelimited
     }
 
+    /// HTTP status of the response.
     var status: HTTPResponseStatus = .ok
+    /// Response headers to send.
     var headers: [(name: String, value: String)] = []
+    /// Response body bytes.
     var body: Data = Data()
+    /// Framing used for the response body.
     var framing: Framing = .contentLength
 
+    /// Creates a test response.
+    /// - Parameters:
+    ///   - status: HTTP status of the response.
+    ///   - headers: Response headers to send.
+    ///   - body: Response body bytes.
+    ///   - framing: Framing used for the response body.
     init(status: HTTPResponseStatus = .ok, headers: [(name: String, value: String)] = [], body: Data = Data(), framing: Framing = .contentLength) {
         self.status = status
         self.headers = headers
@@ -50,18 +73,30 @@ struct TestResponse: Sendable {
     }
 }
 
+/// Channel handler that collects a request and writes the responder's response.
 final class TestServerHandler: ChannelInboundHandler, @unchecked Sendable {
+    /// Inbound part type decoded by the HTTP request decoder.
     typealias InboundIn = HTTPServerRequestPart
+    /// Outbound part type encoded by the HTTP response encoder.
     typealias OutboundOut = HTTPServerResponsePart
 
+    /// Closure that produces the response for each request.
     private let responder: @Sendable (TestRequest) -> TestResponse
+    /// Head of the request currently being received.
     private var head: HTTPRequestHead?
+    /// Body bytes accumulated for the current request.
     private var body = Data()
 
+    /// Creates a handler that answers requests with the given responder.
+    /// - Parameter responder: Closure that produces the response for each request.
     init(responder: @escaping @Sendable (TestRequest) -> TestResponse) {
         self.responder = responder
     }
 
+    /// Accumulates request parts and writes the response once the request ends.
+    /// - Parameters:
+    ///   - context: Channel handler context.
+    ///   - data: Inbound HTTP request part.
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
         let part = unwrapInboundIn(data)
         switch part {
@@ -83,6 +118,11 @@ final class TestServerHandler: ChannelInboundHandler, @unchecked Sendable {
         }
     }
 
+    /// Writes a response with the framing requested by the responder.
+    /// - Parameters:
+    ///   - response: Response to send.
+    ///   - requestHead: Head of the request being answered.
+    ///   - context: Channel handler context.
     private func write(_ response: TestResponse, for requestHead: HTTPRequestHead, context: ChannelHandlerContext) {
         var headers = HTTPHeaders()
         for (name, value) in response.headers {
@@ -110,11 +150,18 @@ final class TestServerHandler: ChannelInboundHandler, @unchecked Sendable {
     }
 }
 
+/// Plain HTTP test server bound to a loopback ephemeral port.
 final class TestHTTPServer: @unchecked Sendable {
+    /// Event loop group serving the server channel.
     private let group: MultiThreadedEventLoopGroup
+    /// Listening channel.
     private let channel: Channel
+    /// Port the server is listening on.
     let port: Int
 
+    /// Starts a server that answers requests with the given responder.
+    /// - Parameter responder: Closure that produces the response for each request.
+    /// - Throws: An error when the server cannot bind.
     init(responder: @escaping @Sendable (TestRequest) -> TestResponse) async throws {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
         self.group = group
@@ -137,6 +184,7 @@ final class TestHTTPServer: @unchecked Sendable {
         self.port = channel.localAddress?.port ?? 0
     }
 
+    /// Closes the listening channel and shuts down the event loop group.
     func shutdown() async {
         try? await channel.close().get()
         try? await group.shutdownGracefully()
@@ -145,34 +193,57 @@ final class TestHTTPServer: @unchecked Sendable {
 
 // MARK: - Test proxy client
 
+/// Response received by the test proxy client.
 struct ClientResponse: Sendable {
+    /// HTTP status code of the response.
     var status: Int
+    /// Reason phrase of the response.
     var reason: String
+    /// Response headers in arrival order.
     var headers: [(name: String, value: String)]
+    /// Response body bytes.
     var body: Data
 
+    /// Looks up a header value case-insensitively.
+    /// - Parameter name: Header name to find.
+    /// - Returns: The first matching header value, or `nil` when absent.
     func header(_ name: String) -> String? {
         headers.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.value
     }
 }
 
+/// Errors raised by the test client and raw socket helpers.
 enum TestClientError: Error {
+    /// The connection was closed before the expected data arrived.
     case closed
+    /// The response did not arrive before the timeout.
     case timeout
 }
 
+/// Channel handler that collects a client response and fulfills a promise.
 final class ResponseCollector: ChannelInboundHandler, @unchecked Sendable {
+    /// Inbound part type decoded by the HTTP response decoder.
     typealias InboundIn = HTTPClientResponsePart
 
+    /// Promise fulfilled with the collected response.
     private let promise: EventLoopPromise<ClientResponse>
+    /// Head of the response being received.
     private var head: HTTPResponseHead?
+    /// Body bytes accumulated for the response.
     private var body = Data()
+    /// Whether the promise has already been completed.
     private var completed = false
 
+    /// Creates a collector that fulfills the given promise.
+    /// - Parameter promise: Promise fulfilled with the collected response.
     init(promise: EventLoopPromise<ClientResponse>) {
         self.promise = promise
     }
 
+    /// Accumulates response parts and finishes when the response ends.
+    /// - Parameters:
+    ///   - context: Channel handler context.
+    ///   - data: Inbound HTTP response part.
     func channelRead(context: ChannelHandlerContext, data: NIOAny) {
         let part = unwrapInboundIn(data)
         switch part {
@@ -186,16 +257,23 @@ final class ResponseCollector: ChannelInboundHandler, @unchecked Sendable {
         }
     }
 
+    /// Finishes the response when the channel closes.
+    /// - Parameter context: Channel handler context.
     func channelInactive(context: ChannelHandlerContext) {
         finish()
     }
 
+    /// Fails the promise with the channel error.
+    /// - Parameters:
+    ///   - context: Channel handler context.
+    ///   - error: Error raised by the channel.
     func errorCaught(context: ChannelHandlerContext, error: Error) {
         guard !completed else { return }
         completed = true
         promise.fail(error)
     }
 
+    /// Succeeds the promise with the collected response, once.
     private func finish() {
         guard !completed, let head else { return }
         completed = true
@@ -208,7 +286,18 @@ final class ResponseCollector: ChannelInboundHandler, @unchecked Sendable {
     }
 }
 
+/// Minimal HTTP client that sends requests through the proxy under test.
 enum TestProxyClient {
+    /// Sends a request through the proxy and waits for the response.
+    /// - Parameters:
+    ///   - proxyPort: Port of the proxy to connect to.
+    ///   - method: HTTP method of the request.
+    ///   - url: Request target to send.
+    ///   - headers: Request headers to send.
+    ///   - body: Optional request body.
+    ///   - timeout: Maximum time to wait for the response.
+    /// - Returns: The response received from the proxy.
+    /// - Throws: An error when the connection fails or the response times out.
     static func send(
         proxyPort: Int,
         method: String = "GET",
@@ -259,9 +348,17 @@ enum TestProxyClient {
 
 // MARK: - Raw socket helpers
 
+/// Blocking TCP socket used to send raw bytes to the proxy.
 final class RawSocket {
+    /// File descriptor of the connected socket.
     private var fd: Int32
 
+    /// Connects to the given host and port.
+    /// - Parameters:
+    ///   - host: IPv4 address to connect to.
+    ///   - port: Port to connect to.
+    ///   - timeout: Receive and send timeout in seconds.
+    /// - Throws: `TestClientError.closed` when the socket cannot be created or connected.
     init(host: String = "127.0.0.1", port: Int, timeout: TimeInterval = 5) throws {
         fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { throw TestClientError.closed }
@@ -282,10 +379,14 @@ final class RawSocket {
         }
     }
 
+    /// Closes the socket.
     deinit {
         close(fd)
     }
 
+    /// Writes all bytes of the data to the socket.
+    /// - Parameter data: Bytes to send.
+    /// - Throws: `TestClientError.closed` when the socket stops accepting bytes.
     func write(_ data: Data) throws {
         try data.withUnsafeBytes { raw in
             guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return }
@@ -298,10 +399,17 @@ final class RawSocket {
         }
     }
 
+    /// Writes the UTF-8 bytes of the string to the socket.
+    /// - Parameter string: Text to send.
+    /// - Throws: `TestClientError.closed` when the socket stops accepting bytes.
     func write(_ string: String) throws {
         try write(Data(string.utf8))
     }
 
+    /// Reads up to the given number of bytes from the socket.
+    /// - Parameter max: Maximum number of bytes to read.
+    /// - Returns: The bytes that were read.
+    /// - Throws: `TestClientError.closed` when the socket is closed or times out.
     func read(max: Int = 65536) throws -> Data {
         var buffer = [UInt8](repeating: 0, count: max)
         let n = buffer.withUnsafeMutableBytes { raw in
@@ -311,6 +419,12 @@ final class RawSocket {
         return Data(buffer[0..<n])
     }
 
+    /// Reads until the marker appears or the timeout elapses.
+    /// - Parameters:
+    ///   - marker: Byte sequence that ends the read.
+    ///   - timeout: Maximum time to wait in seconds.
+    /// - Returns: Everything read, including the marker when it was found.
+    /// - Throws: `TestClientError.closed` when the socket is closed or times out.
     func readUntil(_ marker: Data, timeout: TimeInterval = 5) throws -> Data {
         var result = Data()
         let deadline = Date().addingTimeInterval(timeout)
@@ -325,13 +439,22 @@ final class RawSocket {
 
 /// Plain TCP echo server, optionally performing a WebSocket handshake first.
 final class EchoServer: @unchecked Sendable {
+    /// Port the server is listening on.
     let port: Int
+    /// File descriptor of the listening socket.
     private let listenFD: Int32
+    /// Queue that accepts connections and handles clients.
     private let queue = DispatchQueue(label: "TrafficLensTests.EchoServer", attributes: .concurrent)
+    /// Whether the server performs a WebSocket handshake before echoing.
     private let websocket: Bool
+    /// Lock protecting `stopped`.
     private let lock = NSLock()
+    /// Whether the accept loop should stop.
     private var stopped = false
 
+    /// Binds the echo server to a loopback ephemeral port and starts accepting.
+    /// - Parameter websocket: Whether to answer with a WebSocket handshake first.
+    /// - Throws: `TestClientError.closed` when the socket cannot be created or bound.
     init(websocket: Bool = false) throws {
         self.websocket = websocket
         let fd = socket(AF_INET, SOCK_STREAM, 0)
@@ -361,12 +484,14 @@ final class EchoServer: @unchecked Sendable {
         startAccepting()
     }
 
+    /// Starts the accept loop on the background queue.
     private func startAccepting() {
         queue.async { [weak self] in
             self?.acceptLoop()
         }
     }
 
+    /// Stops accepting connections and closes the listening socket.
     func stop() {
         lock.lock()
         stopped = true
@@ -374,6 +499,7 @@ final class EchoServer: @unchecked Sendable {
         close(listenFD)
     }
 
+    /// Accepts connections until the server is stopped.
     private func acceptLoop() {
         while true {
             lock.lock()
@@ -392,6 +518,8 @@ final class EchoServer: @unchecked Sendable {
         }
     }
 
+    /// Optionally performs a WebSocket handshake, then echoes every byte back.
+    /// - Parameter clientFD: File descriptor of the accepted client socket.
     private func handle(clientFD: Int32) {
         defer { close(clientFD) }
         var tv = timeval(tv_sec: 5, tv_usec: 0)
@@ -423,10 +551,18 @@ final class EchoServer: @unchecked Sendable {
 
 // MARK: - Compression helpers
 
+/// Compresses data with gzip framing.
+/// - Parameter data: Uncompressed bytes.
+/// - Returns: The gzip-compressed bytes.
 func gzipCompress(_ data: Data) -> Data {
     zlibCompress(data, windowBits: 15 + 16)
 }
 
+/// Compresses data with zlib using the given window bits.
+/// - Parameters:
+///   - data: Uncompressed bytes.
+///   - windowBits: zlib window bits; negative values select raw deflate.
+/// - Returns: The compressed bytes.
 func zlibCompress(_ data: Data, windowBits: Int32) -> Data {
     var stream = z_stream()
     deflateInit2_(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, windowBits, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
@@ -449,6 +585,9 @@ func zlibCompress(_ data: Data, windowBits: Int32) -> Data {
     return output
 }
 
+/// Compresses data with Brotli when the platform supports it.
+/// - Parameter data: Uncompressed bytes.
+/// - Returns: The Brotli-compressed bytes, or `nil` when encoding is unavailable.
 func brotliCompress(_ data: Data) -> Data? {
     let capacity = data.count + 1024
     let destination = UnsafeMutablePointer<UInt8>.allocate(capacity: capacity)
@@ -463,11 +602,21 @@ func brotliCompress(_ data: Data) -> Data? {
 
 // MARK: - TLS test server
 
+/// HTTPS test server bound to a loopback ephemeral port.
 final class TestTLSServer: @unchecked Sendable {
+    /// Event loop group serving the server channel.
     private let group: MultiThreadedEventLoopGroup
+    /// Listening channel.
     private let channel: Channel
+    /// Port the server is listening on.
     let port: Int
 
+    /// Starts a TLS server with the given certificate and key.
+    /// - Parameters:
+    ///   - certificateDER: DER-encoded server certificate.
+    ///   - privateKeyPEM: PEM-encoded private key for the certificate.
+    ///   - responder: Closure that produces the response for each request.
+    /// - Throws: An error when the certificate, key, or server cannot be created.
     init(
         certificateDER: Data,
         privateKeyPEM: String,
@@ -503,6 +652,7 @@ final class TestTLSServer: @unchecked Sendable {
         self.port = channel.localAddress?.port ?? 0
     }
 
+    /// Closes the listening channel and shuts down the event loop group.
     func shutdown() async {
         try? await channel.close().get()
         try? await group.shutdownGracefully()
@@ -511,6 +661,9 @@ final class TestTLSServer: @unchecked Sendable {
 
 // MARK: - Temporary keychain
 
+/// Creates a temporary keychain for tests.
+/// - Returns: The keychain path and a closure that deletes the keychain and its file.
+/// - Throws: An error when the keychain cannot be created.
 func makeTemporaryKeychain() throws -> (path: String, cleanup: () -> Void) {
     let path = FileManager.default.temporaryDirectory
         .appendingPathComponent("TrafficLensProxyTests-\(UUID().uuidString).keychain")
@@ -531,12 +684,23 @@ func makeTemporaryKeychain() throws -> (path: String, cleanup: () -> Void) {
 
 // MARK: - curl helper
 
+/// Result of running the `curl` command-line tool.
 struct CurlResult: Sendable {
+    /// Process termination status.
     var status: Int32
+    /// Standard output captured from the process.
     var output: String
+    /// Standard error captured from the process.
     var error: String
 }
 
+/// Runs `curl` through the proxy, trusting only the given CA certificate.
+/// - Parameters:
+///   - proxyPort: Port of the proxy to use.
+///   - url: URL to request.
+///   - cacertPath: Path of the CA certificate `curl` should trust.
+/// - Returns: The termination status and captured output.
+/// - Throws: An error when the process cannot be launched.
 func runCurl(proxyPort: Int, url: String, cacertPath: String) throws -> CurlResult {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/curl")

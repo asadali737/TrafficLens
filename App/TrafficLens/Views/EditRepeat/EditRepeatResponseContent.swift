@@ -8,10 +8,14 @@
 import SwiftUI
 import FlowStore
 
+/// Response summary and detail viewer for a resent request.
 struct EditRepeatResponseContent: View {
+    /// Flow produced by the resent request.
     let flow: Flow
+    /// Currently selected response section.
     @Binding var responseTab: ResponseTab
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {

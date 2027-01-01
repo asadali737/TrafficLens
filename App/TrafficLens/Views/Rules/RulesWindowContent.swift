@@ -8,10 +8,14 @@
 import SwiftUI
 import RuleEngine
 
+/// Split layout combining the rule list, editor pane, and footer.
 struct RulesWindowContent: View {
+    /// Editor model shared by the list and editor panes.
     @Bindable var editor: RulesEditorModel
+    /// Shared app model supplying the selected rule identifier.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(spacing: 0) {
             RulesHeaderView()

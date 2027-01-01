@@ -8,11 +8,16 @@
 import SwiftUI
 import CertificateKit
 
+/// Window for inspecting, exporting and resetting the TrafficLens root certificate.
 struct CertificateWindow: View {
+    /// Shared app model providing certificate state and actions.
     @Environment(AppModel.self) private var model
+    /// Currently selected setup mode.
     @State private var tab: CertificateTab = .automatic
+    /// Controls whether the reset confirmation alert is presented.
     @State private var showResetConfirmation = false
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             CertificateHeaderView()

@@ -7,10 +7,14 @@
 
 import SwiftUI
 
+/// A numbered heading shown above each step of the Simulator window.
 struct SimulatorStepHeader: View {
+    /// Step number shown inside the badge.
     let number: Int
+    /// Step title shown next to the badge.
     let title: String
 
+    /// The view's content.
     var body: some View {
         HStack(spacing: 8) {
             Text("\(number)")

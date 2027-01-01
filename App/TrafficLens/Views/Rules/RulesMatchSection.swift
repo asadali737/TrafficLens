@@ -8,9 +8,12 @@
 import SwiftUI
 import RuleEngine
 
+/// URL pattern, pattern kind, query, and method controls for a rule.
 struct RulesMatchSection: View {
+    /// Editor model holding the rule draft.
     @Bindable var editor: RulesEditorModel
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Match")

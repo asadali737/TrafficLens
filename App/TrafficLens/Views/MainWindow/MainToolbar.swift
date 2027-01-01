@@ -8,10 +8,14 @@
 import SwiftUI
 import CertificateKit
 
+/// Toolbar with recording, clearing, proxy, certificate, and layout controls.
 struct MainToolbar: View {
+    /// Shared app model supplying the toolbar state and actions.
     @Environment(AppModel.self) private var model
+    /// Action used to open the auxiliary windows.
     @Environment(\.openWindow) private var openWindow
 
+    /// The view's content.
     var body: some View {
         HStack(spacing: 6) {
             ToolbarButton(

@@ -8,12 +8,18 @@
 import SwiftUI
 import FlowStore
 
+/// Inspector showing the request and response panes of a single flow.
 struct FlowInspector: View {
+    /// Flow being inspected.
     let flow: Flow
+    /// App model providing the inspector layout preference.
     @Environment(AppModel.self) private var model
+    /// Tab currently selected in the request pane.
     @State private var requestTab: RequestTab = .header
+    /// Tab currently selected in the response pane.
     @State private var responseTab: ResponseTab = .header
 
+    /// The view's content.
     var body: some View {
         VStack(spacing: 0) {
             FlowHeaderView(flow: flow)

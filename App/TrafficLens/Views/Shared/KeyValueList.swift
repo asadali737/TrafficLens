@@ -9,17 +9,26 @@ import SwiftUI
 
 /// Two-column name/value list shared by the header, query and form inspectors.
 struct KeyValueList: View {
+    /// A single name/value entry.
     struct Row: Identifiable {
+        /// Stable identifier for the row.
         let id: Int
+        /// Name shown in the left column.
         let name: String
+        /// Value shown in the right column.
         let value: String
     }
 
+    /// Entries to display.
     let rows: [Row]
+    /// Title shown when there are no entries.
     let emptyTitle: String
+    /// SF Symbol shown when there are no entries.
     let emptySymbol: String
+    /// Width of the name column.
     var nameWidth: CGFloat = 130
 
+    /// The view's content.
     var body: some View {
         if rows.isEmpty {
             ContentUnavailableView(emptyTitle, systemImage: emptySymbol)

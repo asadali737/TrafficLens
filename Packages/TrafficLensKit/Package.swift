@@ -1,6 +1,7 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
+/// The TrafficLensKit package manifest: six libraries plus their test targets.
 let package = Package(
     name: "TrafficLensKit",
     platforms: [

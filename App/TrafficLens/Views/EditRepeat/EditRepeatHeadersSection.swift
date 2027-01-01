@@ -8,9 +8,12 @@
 import SwiftUI
 import RequestSender
 
+/// Header editor for the request, with a row table and a bulk text mode.
 struct EditRepeatHeadersSection: View {
+    /// Editor holding the request being edited.
     @Bindable var editor: EditRepeatEditor
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {

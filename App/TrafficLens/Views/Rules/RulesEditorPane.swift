@@ -8,10 +8,14 @@
 import SwiftUI
 import RuleEngine
 
+/// Editor pane showing the selected rule's form or an empty-state placeholder.
 struct RulesEditorPane: View {
+    /// Editor model holding the rule draft.
     @Bindable var editor: RulesEditorModel
+    /// Shared app model supplying rule warnings.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         if let rule = editor.draft {
             ScrollView {

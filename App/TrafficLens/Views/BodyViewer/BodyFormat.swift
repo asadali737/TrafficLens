@@ -8,16 +8,31 @@
 import Foundation
 import SwiftUI
 
+/// The payload shape of a message body, used to pick a viewer and pretty printer.
 enum BodyFormat: Equatable {
+    /// JSON payload.
     case json
+    /// XML payload.
     case xml
+    /// HTML markup.
     case html
+    /// `application/x-www-form-urlencoded` form fields.
     case form
+    /// `multipart/form-data` payload split into parts.
     case multipart
+    /// Image payload.
     case image
+    /// Plain text or other text-like content.
     case text
+    /// Unrecognised binary content.
     case binary
 
+    /// Infers the body format from the declared content type, falling back to
+    /// inspecting the bytes when the type is missing or generic.
+    /// - Parameters:
+    ///   - contentType: Value of the `Content-Type` header, if any.
+    ///   - data: Decoded body bytes used for the fallback checks.
+    /// - Returns: The detected format.
     static func detect(contentType: String?, data: Data) -> BodyFormat {
         let type = (contentType ?? "").lowercased()
         if type.contains("json") { return .json }
@@ -37,6 +52,10 @@ enum BodyFormat: Equatable {
 
     /// Pretty-printed text for this format, falling back to the raw display when
     /// the payload is too large or cannot be parsed.
+    /// - Parameters:
+    ///   - data: Body bytes to format.
+    ///   - limit: Maximum number of bytes to attempt to format.
+    /// - Returns: Formatted text, or the raw display text as a fallback.
     func prettyText(_ data: Data, limit: Int) -> String {
         guard data.count <= limit else { return BodyText.display(data) }
         switch self {

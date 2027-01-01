@@ -11,16 +11,27 @@ import FlowStore
 /// Column layout shared by the live flow list and the Saved API list so both
 /// stay in step.
 enum FlowColumn: String, CaseIterable, Identifiable {
+    /// Flow identifier column.
     case id
+    /// Lifecycle state indicator column.
     case state
+    /// Request URL column.
     case url
+    /// Client app name column.
     case client
+    /// HTTP method column.
     case method
+    /// Response status code column.
     case status
+    /// Applied Map Local rule column.
     case rule
+    /// Request start time column.
     case start
+    /// Elapsed duration column.
     case duration
+    /// Request body size column.
     case reqSize
+    /// Response body size column.
     case respSize
     /// Only the Saved API list shows this column.
     case savedAt
@@ -28,8 +39,10 @@ enum FlowColumn: String, CaseIterable, Identifiable {
     /// Columns shared by both lists, in display order.
     static let flowColumns: [FlowColumn] = [.id, .state, .url, .client, .method, .status, .rule, .start, .duration, .reqSize, .respSize]
 
+    /// Stable identifier of the column, matching its raw value.
     var id: String { rawValue }
 
+    /// Column header text.
     var title: String {
         switch self {
         case .id: return "ID"
@@ -47,6 +60,7 @@ enum FlowColumn: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Default column width in points.
     var width: CGFloat {
         switch self {
         case .id: return 44
@@ -64,6 +78,7 @@ enum FlowColumn: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Smallest width the column can be resized to, in points.
     var minWidth: CGFloat {
         switch self {
         case .id: return 36
@@ -81,6 +96,7 @@ enum FlowColumn: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Text alignment used for the column's cells.
     var alignment: NSTextAlignment {
         switch self {
         case .id, .status, .duration, .reqSize, .respSize: return .right

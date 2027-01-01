@@ -8,9 +8,13 @@
 import SwiftUI
 import CertificateKit
 
+/// Instructions and an export button for installing the certificate in a
+/// Simulator by hand when automatic preparation is not possible.
 struct SimulatorManualFallback: View {
+    /// Shared app model used to export the certificate.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Manual fallback")

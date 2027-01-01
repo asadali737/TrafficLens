@@ -12,6 +12,13 @@ import FlowStore
 /// Saved API list so both show identical columns.
 @MainActor
 enum FlowColumnCell {
+    /// Builds the cell view for a flow in the given column.
+    /// - Parameters:
+    ///   - flow: Flow to render.
+    ///   - column: Column being filled.
+    ///   - tableView: Table that owns the cell.
+    ///   - owner: Owner passed to the table's view reuse lookup.
+    /// - Returns: A configured cell, or `nil` when the column is unknown or has no flow representation.
     static func view(
         for flow: Flow,
         column: NSTableColumn,
@@ -90,6 +97,12 @@ enum FlowColumnCell {
     }
 
     /// Renders the saved date column, which only the Saved API list has.
+    /// - Parameters:
+    ///   - call: Saved API call whose date is shown.
+    ///   - column: Column being filled.
+    ///   - tableView: Table that owns the cell.
+    ///   - owner: Owner passed to the table's view reuse lookup.
+    /// - Returns: A configured text cell showing the saved timestamp.
     static func savedDateCell(
         for call: SavedAPICall,
         column: NSTableColumn,
@@ -102,6 +115,13 @@ enum FlowColumnCell {
         return cell
     }
 
+    /// Returns a reusable text cell, creating and configuring one when needed.
+    /// - Parameters:
+    ///   - tableView: Table that owns the cell.
+    ///   - identifier: Reuse identifier for the column.
+    ///   - alignment: Text alignment inside the cell.
+    ///   - owner: Owner passed to the table's view reuse lookup.
+    /// - Returns: A cell containing a single label.
     private static func textCell(
         _ tableView: NSTableView,
         identifier: NSUserInterfaceItemIdentifier,
@@ -129,6 +149,12 @@ enum FlowColumnCell {
         return cell
     }
 
+    /// Returns a reusable state cell, creating and configuring one when needed.
+    /// - Parameters:
+    ///   - tableView: Table that owns the cell.
+    ///   - identifier: Reuse identifier for the column.
+    ///   - owner: Owner passed to the table's view reuse lookup.
+    /// - Returns: A cell containing a single status dot image view.
     private static func stateCell(
         _ tableView: NSTableView,
         identifier: NSUserInterfaceItemIdentifier,

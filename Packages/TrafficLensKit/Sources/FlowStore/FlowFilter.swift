@@ -7,6 +7,7 @@
 
 import Foundation
 
+/// Sidebar selection that scopes the flow list to a source.
 public enum SourceSelection: Hashable, Sendable {
     /// Match every source, live and saved.
     case all
@@ -18,7 +19,9 @@ public enum SourceSelection: Hashable, Sendable {
     case domain(String)
 }
 
+/// Criteria that decide which captured flows are visible in the flow list.
 public struct FlowFilter: Sendable, Equatable {
+    /// Flow field searched by the filter's text query.
     public enum Field: String, CaseIterable, Sendable, Identifiable {
         /// Search the request URL.
         case url
@@ -49,6 +52,7 @@ public struct FlowFilter: Sendable, Equatable {
         }
     }
 
+    /// Content type category used by the filter's content chips.
     public enum ContentKind: String, CaseIterable, Sendable, Identifiable {
         /// Match any content type.
         case all

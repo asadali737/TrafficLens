@@ -8,9 +8,12 @@
 import SwiftUI
 import FlowStore
 
+/// Summary of a flow's general, timing, size, and connection details.
 struct SummaryView: View {
+    /// Flow being summarized.
     let flow: Flow
 
+    /// The view's content.
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {

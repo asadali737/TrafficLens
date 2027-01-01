@@ -8,9 +8,12 @@
 import SwiftUI
 import FlowStore
 
+/// Search and filter controls shown above the flow list.
 struct FilterBar: View {
+    /// Shared app model supplying the active filter.
     @Environment(AppModel.self) private var model
 
+    /// The view's content.
     var body: some View {
         @Bindable var model = model
         HStack(spacing: 8) {

@@ -7,9 +7,12 @@
 
 import SwiftUI
 
+/// Inline warning banner with an icon and message.
 struct RulesWarningBanner: View {
+    /// Warning text to display.
     let message: String
 
+    /// The view's content.
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")

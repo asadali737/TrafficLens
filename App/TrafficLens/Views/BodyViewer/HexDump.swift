@@ -7,7 +7,14 @@
 
 import Foundation
 
+/// Formats body bytes as a classic offset, hex and ASCII dump.
 enum HexDump {
+    /// Builds a hex dump of the leading bytes of a payload.
+    /// - Parameters:
+    ///   - data: Bytes to dump.
+    ///   - limit: Maximum number of bytes to include.
+    /// - Returns: One line per 16-byte row, plus a truncation notice when the
+    ///   data exceeds `limit`.
     static func string(from data: Data, limit: Int = 64 * 1024) -> String {
         let bytes = [UInt8](data.prefix(limit))
         var lines: [String] = []
